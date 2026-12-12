@@ -1,0 +1,8 @@
+{
+  "name": "SaxTransp — Transpositor e Padrões Pentatônicos",
+  "description": "Aplicação para saxofonistas com transposição automática de tom, catálogo completo de escalas pentatônicas, partitura interativa, digitação e gerador de padrões melódicos.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
