@@ -37,6 +37,11 @@ import { StaffNotation } from './components/StaffNotation';
 import { SaxFingeringDiagram } from './components/SaxFingeringDiagram';
 import { PentatonicLibrary } from './components/PentatonicLibrary';
 import { ImprovStudio } from './components/ImprovStudio';
+import {
+  OfflineIndicator,
+  PWAInstallBanner,
+  PWAInstallButton,
+} from './components/PWAInstallPrompt';
 
 type ActiveView = 'palco' | 'improviso' | 'escalas' | 'digitacao';
 type TempoPreset = { label: string; bpm: number };
@@ -400,24 +405,33 @@ export default function App() {
       {/* TOP BAR: Compact non-sticky header on mobile, 3-zone sticky bar on tablet/desktop */}
       <header className="print:hidden md:sticky md:top-0 z-30 bg-[#F8F7F4]/95 dark:bg-[#111215]/95 backdrop-blur-xs border-b border-stone-200 dark:border-zinc-800">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-13 md:h-14 flex items-center justify-between gap-6">
-          {/* Zone 1: Brand wordmark */}
+          {/* Zone 1: Brand icon + wordmark */}
           <button
             type="button"
             onClick={() => setActiveView('palco')}
-            className="font-display text-xl font-semibold tracking-tight text-stone-900 dark:text-zinc-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2.5 font-display text-xl font-semibold tracking-tight text-stone-900 dark:text-zinc-50 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            SaxTransp
+            <img
+              src="/pwa-192x192.png"
+              alt="Ícone Guia Sax"
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-lg border border-stone-200 dark:border-zinc-700 shadow-xs shrink-0"
+            />
+            <span>Guia Sax</span>
           </button>
 
-          {/* Mobile quick theme toggle (non-sticky top bar) */}
-          <button
-            type="button"
-            onClick={() => setIsDark((v) => !v)}
-            aria-label={isDark ? 'Alternar para modo claro' : 'Alternar para modo palco escuro'}
-            className="md:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-stone-600 dark:text-zinc-300 hover:bg-stone-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+          {/* Mobile quick actions: Install App + theme toggle (non-sticky top bar) */}
+          <div className="md:hidden flex items-center gap-1.5 shrink-0">
+            <PWAInstallButton compact />
+            <button
+              type="button"
+              onClick={() => setIsDark((v) => !v)}
+              aria-label={isDark ? 'Alternar para modo claro' : 'Alternar para modo palco escuro'}
+              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-stone-600 dark:text-zinc-300 hover:bg-stone-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+          </div>
 
           {/* Zone 2: Clean single-line navigation links (tablet/desktop) */}
           <nav
@@ -450,8 +464,9 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: 1 primary CTA (tablet/desktop) */}
-          <div className="hidden md:block shrink-0">
+          {/* Zone 3: Install App (when eligible) + Primary Play CTA (tablet/desktop) */}
+          <div className="hidden md:flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={togglePlay}
@@ -478,6 +493,7 @@ export default function App() {
       </header>
 
       <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 pt-4 pb-24 md:py-6">
+        <PWAInstallBanner />
         {/* VIEW 1: PALCO (SIMPLE TABLET LIVE VIEW) */}
         {activeView === 'palco' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -853,7 +869,7 @@ export default function App() {
 
                 {/* GIANT READABLE PENTATONIC NOTES */}
                 <div className="pt-5">
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
                     <span className="text-xs font-semibold text-stone-500 dark:text-zinc-400">
                       Notas da {activeScale.name} no seu Sax (toque para ouvir)
                     </span>
@@ -863,7 +879,7 @@ export default function App() {
                   </div>
 
                   <div
-                    className={`grid gap-2.5 ${
+                    className={`grid gap-1.5 sm:gap-2.5 ${
                       scaleNotes.length === 6 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-5'
                     }`}
                   >
@@ -879,7 +895,7 @@ export default function App() {
                             note.isTonic
                           )
                         }
-                        className={`min-h-[78px] sm:min-h-[86px] rounded-2xl border flex flex-col items-center justify-center transition-colors cursor-pointer active:scale-[0.97] ${
+                        className={`min-h-[74px] sm:min-h-[86px] px-1 rounded-2xl border flex flex-col items-center justify-center transition-colors cursor-pointer active:scale-[0.97] ${
                           note.isTonic
                             ? 'bg-amber-50 border-amber-500 text-amber-950 dark:bg-amber-500/15 dark:border-amber-400 dark:text-amber-200'
                             : note.isBlueNote
@@ -887,13 +903,13 @@ export default function App() {
                             : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-900 dark:text-zinc-50 hover:border-stone-400 dark:hover:border-zinc-600'
                         }`}
                       >
-                        <span className="text-xl sm:text-2xl font-bold tracking-tight">
+                        <span className="text-lg sm:text-2xl font-bold tracking-tight leading-tight whitespace-nowrap">
                           {notation === 'cipher' ? note.cipher : note.solfege}
                         </span>
-                        <span className="mt-1 font-mono text-xs text-stone-500 dark:text-zinc-400">
+                        <span className="mt-1 font-mono text-[11px] sm:text-xs text-stone-500 dark:text-zinc-400 whitespace-nowrap">
                           {notation === 'both'
                             ? `${note.cipher} · ${note.degreeLabel}`
-                            : `Grau ${note.degreeLabel}`}
+                            : note.degreeLabel}
                         </span>
                       </button>
                     ))}
@@ -999,7 +1015,7 @@ export default function App() {
                 </div>
 
                 {/* PATTERN DISPLAY: BIG SCANNABLE PHRASE GROUPS OR TREBLE STAFF */}
-                <div className="p-5 bg-[#FCFBF9] dark:bg-[#141519]">
+                <div className="p-4 sm:p-5 bg-[#FCFBF9] dark:bg-[#141519]">
                   {showStaff ? (
                     <StaffNotation
                       steps={patternSteps}
@@ -1009,48 +1025,76 @@ export default function App() {
                       onSelectStep={handleSelectStep}
                     />
                   ) : (
-                    <div className="flex flex-wrap gap-3">
-                      {groupedPattern.map((grp) => (
-                        <div
-                          key={`grp-${grp.groupIndex}`}
-                          className="inline-flex items-center gap-1.5 p-2 rounded-xl bg-white dark:bg-[#1B1D22] border border-stone-200/90 dark:border-zinc-800"
-                        >
-                          {grp.steps.map((st) => {
-                            const isActive = activeStepIndex === st.stepIndex;
-                            const isSelected =
-                              activeStepIndex === null && selectedStepIndex === st.stepIndex;
+                    (() => {
+                      const maxGroupSize = groupedPattern.reduce(
+                        (max, grp) => Math.max(max, grp.steps.length),
+                        1
+                      );
+                      const colsClass =
+                        maxGroupSize === 2
+                          ? 'grid-cols-2'
+                          : maxGroupSize === 3
+                          ? 'grid-cols-3'
+                          : maxGroupSize === 4
+                          ? 'grid-cols-4'
+                          : maxGroupSize === 5
+                          ? 'grid-cols-5'
+                          : 'grid-cols-3';
+                      const isDenseMobile = maxGroupSize >= 5;
 
-                            return (
-                              <button
-                                key={`st-${st.stepIndex}`}
-                                type="button"
-                                onClick={() => handleSelectStep(st.stepIndex)}
-                                className={`min-w-[56px] min-h-[54px] px-2.5 py-1.5 rounded-lg text-center transition-colors cursor-pointer ${
-                                  isActive
-                                    ? 'bg-amber-700 text-white dark:bg-amber-500 dark:text-zinc-950'
-                                    : isSelected
-                                    ? 'bg-amber-100 text-amber-950 dark:bg-amber-500/20 dark:text-amber-200'
-                                    : 'hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-900 dark:text-zinc-100'
-                                }`}
-                              >
-                                <div className="text-base font-bold leading-tight">
-                                  {notation === 'cipher' ? st.note.cipher : st.note.solfege}
-                                </div>
-                                <div
-                                  className={`text-[11px] font-mono ${
-                                    isActive
-                                      ? 'text-amber-100 dark:text-zinc-900/80'
-                                      : 'text-stone-400 dark:text-zinc-500'
-                                  }`}
-                                >
-                                  {notation === 'both' ? st.note.cipher : st.note.degreeLabel}
-                                </div>
-                              </button>
-                            );
-                          })}
+                      return (
+                        <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3">
+                          {groupedPattern.map((grp) => (
+                            <div
+                              key={`grp-${grp.groupIndex}`}
+                              className={`w-full sm:w-auto grid ${colsClass} sm:inline-flex sm:items-center gap-1 sm:gap-1.5 p-1.5 sm:p-2 rounded-xl bg-white dark:bg-[#1B1D22] border border-stone-200/90 dark:border-zinc-800`}
+                            >
+                              {grp.steps.map((st) => {
+                                const isActive = activeStepIndex === st.stepIndex;
+                                const isSelected =
+                                  activeStepIndex === null && selectedStepIndex === st.stepIndex;
+
+                                return (
+                                  <button
+                                    key={`st-${st.stepIndex}`}
+                                    type="button"
+                                    onClick={() => handleSelectStep(st.stepIndex)}
+                                    className={`w-full sm:w-[64px] min-h-[54px] px-1 sm:px-2 py-1.5 rounded-lg flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
+                                      isActive
+                                        ? 'bg-amber-700 text-white dark:bg-amber-500 dark:text-zinc-950'
+                                        : isSelected
+                                        ? 'bg-amber-100 text-amber-950 dark:bg-amber-500/20 dark:text-amber-200'
+                                        : 'hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-900 dark:text-zinc-100'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`${
+                                        isDenseMobile ? 'text-sm sm:text-base' : 'text-base'
+                                      } font-bold leading-tight whitespace-nowrap`}
+                                    >
+                                      {notation === 'cipher' ? st.note.cipher : st.note.solfege}
+                                    </span>
+                                    <span
+                                      className={`mt-0.5 ${
+                                        isDenseMobile ? 'text-[10px] sm:text-[11px]' : 'text-[11px]'
+                                      } font-mono tabular-nums leading-tight whitespace-nowrap ${
+                                        isActive
+                                          ? 'text-amber-100 dark:text-zinc-900/80'
+                                          : 'text-stone-400 dark:text-zinc-500'
+                                      }`}
+                                    >
+                                      {notation === 'both'
+                                        ? `${st.note.cipher} · ${st.note.degreeLabel}`
+                                        : st.note.degreeLabel}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
+                      );
+                    })()
                   )}
                 </div>
 
@@ -1352,6 +1396,8 @@ export default function App() {
           </button>
         </div>
       </nav>
+
+      <OfflineIndicator />
     </div>
   );
 }

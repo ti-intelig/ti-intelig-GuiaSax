@@ -512,7 +512,7 @@ async function createServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SaxTransp server listening on http://0.0.0.0:${PORT}`);
+    console.log(`Guia Sax server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
