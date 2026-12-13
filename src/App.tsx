@@ -13,6 +13,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
   FileMusic,
+  Gauge,
 } from 'lucide-react';
 import {
   CONCERT_KEYS,
@@ -39,13 +40,14 @@ import { StaffNotation } from './components/StaffNotation';
 import { SaxFingeringDiagram } from './components/SaxFingeringDiagram';
 import { PentatonicLibrary } from './components/PentatonicLibrary';
 import { ImprovStudio } from './components/ImprovStudio';
+import { SaxTuner } from './components/SaxTuner';
 import {
   OfflineIndicator,
   PWAInstallBanner,
   PWAInstallButton,
 } from './components/PWAInstallPrompt';
 
-type ActiveView = 'palco' | 'improviso' | 'escalas' | 'digitacao';
+type ActiveView = 'palco' | 'afinador' | 'improviso' | 'escalas' | 'digitacao';
 type TempoPreset = { label: string; bpm: number };
 
 const TEMPO_PRESETS: TempoPreset[] = [
@@ -259,6 +261,7 @@ export default function App() {
   useEffect(() => {
     return () => {
       saxAudio.stopSequence();
+      saxAudio.stopReferenceTone();
       liveKeyDetector.stop();
     };
   }, []);
@@ -272,6 +275,7 @@ export default function App() {
 
   const stopPlayback = useCallback(() => {
     saxAudio.stopSequence();
+    saxAudio.stopReferenceTone();
     setIsPlaying(false);
     setActiveStepIndex(null);
     setPreviewingScaleId(null);
@@ -444,6 +448,7 @@ export default function App() {
             {(
               [
                 { id: 'palco', label: 'Palco' },
+                { id: 'afinador', label: 'Afinador' },
                 { id: 'improviso', label: 'Improviso' },
                 { id: 'escalas', label: 'Pentatônicas' },
                 { id: 'digitacao', label: 'Digitação' },
@@ -495,7 +500,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 pt-4 pb-24 md:py-6">
+      <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 pt-4 pb-6 md:py-6">
         <PWAInstallBanner />
         {/* VIEW 1: PALCO (SIMPLE TABLET LIVE VIEW) */}
         {activeView === 'palco' && (
@@ -1406,14 +1411,45 @@ export default function App() {
             }}
           />
         )}
+        {/* VIEW 5: CHROMATIC SAXOPHONE TUNER */}
+        {activeView === 'afinador' && (
+          <SaxTuner
+            instrument={instrument}
+            instrumentId={instrumentId}
+            notation={notation}
+            onSelectInstrument={(id) => {
+              setInstrumentId(id);
+              setSelectedStepIndex(0);
+            }}
+            onStopOtherAudio={() => {
+              stopPlayback();
+              stopListening();
+            }}
+          />
+        )}
       </main>
+
+      <footer className="border-t border-stone-200/80 dark:border-zinc-800/80 bg-[#F8F7F4]/80 dark:bg-[#111215]/80 pt-5 pb-24 md:py-5 px-4 text-center">
+        <div className="max-w-[1280px] mx-auto flex flex-col items-center justify-center gap-1 text-xs text-stone-500 dark:text-zinc-400">
+          <p className="font-medium text-stone-700 dark:text-zinc-300">
+            DEV: Erivelton Bezerra da Costa ·{' '}
+            <a
+              href="tel:+5567992031508"
+              className="hover:text-amber-700 dark:hover:text-amber-400 transition-colors"
+            >
+              67 99203-1508
+            </a>
+          </p>
+          <p>© Reservado a direitos autorais</p>
+        </div>
+      </footer>
 
       {/* MOBILE BOTTOM THUMB DOCK: Tabs + Primary Mic & Play Actions (< md) */}
       <nav
         aria-label="Navegação e ações principais"
         className="print:hidden md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#17181C]/95 backdrop-blur-md border-t border-stone-200 dark:border-zinc-800 pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-6 items-center h-[68px] px-1 gap-0.5">
+        <div className="grid grid-cols-7 items-center h-[68px] px-1 gap-0.5">
           {/* Tab 1: Palco */}
           <button
             type="button"
@@ -1426,10 +1462,25 @@ export default function App() {
             }`}
           >
             <SlidersHorizontal className="w-4 h-4" />
-            <span className="text-[10px] font-semibold leading-none">Palco</span>
+            <span className="text-[9.5px] font-semibold leading-none tracking-tight">Palco</span>
           </button>
 
-          {/* Tab 2: Improviso */}
+          {/* Tab 2: Afinador */}
+          <button
+            type="button"
+            onClick={() => setActiveView('afinador')}
+            aria-current={activeView === 'afinador' ? 'page' : undefined}
+            className={`min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-xl transition-colors cursor-pointer ${
+              activeView === 'afinador'
+                ? 'text-amber-800 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-500/10'
+                : 'text-stone-500 dark:text-zinc-400'
+            }`}
+          >
+            <Gauge className="w-4 h-4" />
+            <span className="text-[9.5px] font-semibold leading-none tracking-tight">Afinar</span>
+          </button>
+
+          {/* Tab 3: Improviso */}
           <button
             type="button"
             onClick={() => setActiveView('improviso')}
@@ -1441,10 +1492,10 @@ export default function App() {
             }`}
           >
             <FileMusic className="w-4 h-4" />
-            <span className="text-[10px] font-semibold leading-none">Improviso</span>
+            <span className="text-[9.5px] font-semibold leading-none tracking-tight">Solo</span>
           </button>
 
-          {/* Tab 3: Escalas */}
+          {/* Tab 4: Escalas */}
           <button
             type="button"
             onClick={() => setActiveView('escalas')}
@@ -1456,10 +1507,10 @@ export default function App() {
             }`}
           >
             <ListMusic className="w-4 h-4" />
-            <span className="text-[10px] font-semibold leading-none">Escalas</span>
+            <span className="text-[9.5px] font-semibold leading-none tracking-tight">Escalas</span>
           </button>
 
-          {/* Tab 4: Chaves (Digitação) */}
+          {/* Tab 5: Chaves (Digitação) */}
           <button
             type="button"
             onClick={() => setActiveView('digitacao')}
@@ -1471,7 +1522,7 @@ export default function App() {
             }`}
           >
             <Music2 className="w-4 h-4" />
-            <span className="text-[10px] font-semibold leading-none">Chaves</span>
+            <span className="text-[9.5px] font-semibold leading-none tracking-tight">Chaves</span>
           </button>
 
           {/* Primary Action 1: Ouvir Banda (Microfone) */}
@@ -1492,7 +1543,7 @@ export default function App() {
             }`}
           >
             {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-            <span className="text-[10px] font-semibold leading-none">
+            <span className="text-[9.5px] font-semibold leading-none tracking-tight">
               {isListening ? 'Parar' : 'Mic'}
             </span>
           </button>
@@ -1513,7 +1564,7 @@ export default function App() {
             ) : (
               <Play className="w-3.5 h-3.5 fill-current" />
             )}
-            <span className="text-[10px] font-semibold leading-none">
+            <span className="text-[9.5px] font-semibold leading-none tracking-tight">
               {isPlaying ? 'Parar' : 'Tocar'}
             </span>
           </button>

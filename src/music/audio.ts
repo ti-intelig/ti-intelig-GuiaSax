@@ -12,6 +12,9 @@ class SaxAudioEngine {
   private masterGain: GainNode | null = null;
   private timerId: number | null = null;
   private isPlaying = false;
+  private refOsc1: OscillatorNode | null = null;
+  private refOsc2: OscillatorNode | null = null;
+  private refGain: GainNode | null = null;
 
   private ensureContext(): AudioContext {
     if (!this.ctx) {
@@ -345,6 +348,87 @@ class SaxAudioEngine {
     };
 
     tick();
+  }
+
+  /**
+   * Starts a continuous warm reference tuning drone (pure fundamental + gentle 2nd harmonic)
+   * at the exact target frequency in Hz for ear-training and saxophone mouthpiece tuning.
+   */
+  public startReferenceTone(freqHz: number) {
+    this.stopSequence();
+    this.stopReferenceTone();
+
+    const ctx = this.ensureContext();
+    if (!this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const osc2Gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freqHz, now);
+
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freqHz * 2, now);
+    osc2Gain.gain.setValueAtTime(0.12, now);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(3200, freqHz * 4), now);
+
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.exponentialRampToValueAtTime(0.45, now + 0.08);
+
+    osc1.connect(filter);
+    osc2.connect(osc2Gain);
+    osc2Gain.connect(filter);
+    filter.connect(env);
+    env.connect(this.masterGain);
+
+    osc1.start(now);
+    osc2.start(now);
+
+    this.refOsc1 = osc1;
+    this.refOsc2 = osc2;
+    this.refGain = env;
+  }
+
+  public stopReferenceTone() {
+    if (this.ctx && this.refGain) {
+      const now = this.ctx.currentTime;
+      try {
+        this.refGain.gain.cancelScheduledValues(now);
+        this.refGain.gain.setValueAtTime(Math.max(0.0001, this.refGain.gain.value), now);
+        this.refGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+      } catch {
+        // ignore
+      }
+    }
+
+    const osc1 = this.refOsc1;
+    const osc2 = this.refOsc2;
+    this.refOsc1 = null;
+    this.refOsc2 = null;
+    this.refGain = null;
+
+    if (osc1 || osc2) {
+      window.setTimeout(() => {
+        try {
+          osc1?.stop();
+          osc1?.disconnect();
+        } catch {
+          // ignore
+        }
+        try {
+          osc2?.stop();
+          osc2?.disconnect();
+        } catch {
+          // ignore
+        }
+      }, 75);
+    }
   }
 }
 
