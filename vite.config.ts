@@ -25,7 +25,7 @@ export default defineConfig(() => {
           name: 'Guia Sax',
           short_name: 'Guia Sax',
           description:
-            'Transpositor de tom em tempo real, escalas pentatônicas, padrões melódicos e partituras de improviso para saxofone.',
+            'Transpositor de tom em tempo real, afinador cromático, escalas pentatônicas e padrões melódicos para saxofone.',
           lang: 'pt-BR',
           theme_color: '#111215',
           background_color: '#111215',
