@@ -13,6 +13,7 @@ import {
 
 interface PentatonicLibraryProps {
   transposedTonicPc: number;
+  concertTonicPc: number;
   concertKeyLabel: string;
   instrument: InstrumentConfig;
   activeScaleId: PentatonicId;
@@ -24,6 +25,7 @@ interface PentatonicLibraryProps {
 
 export const PentatonicLibrary: React.FC<PentatonicLibraryProps> = ({
   transposedTonicPc,
+  concertTonicPc,
   concertKeyLabel,
   instrument,
   activeScaleId,
@@ -92,6 +94,13 @@ export const PentatonicLibrary: React.FC<PentatonicLibraryProps> = ({
             {PENTATONIC_SCALES.map((scale) => {
               const notes = buildScaleNotes(transposedTonicPc, scale, 1, 'low');
               const uniqueScaleNotes = notes.slice(0, scale.intervals.length);
+              const concertRefNotes =
+                instrument.writtenOffset !== 0
+                  ? buildScaleNotes(concertTonicPc, scale, 1, 'low').slice(
+                      0,
+                      scale.intervals.length
+                    )
+                  : [];
               const isSelected = scale.id === activeScaleId;
               const previewId = `scale-${scale.id}`;
               const isPreviewing = previewingScaleId === previewId;
@@ -123,7 +132,7 @@ export const PentatonicLibrary: React.FC<PentatonicLibraryProps> = ({
                     </p>
                   </div>
 
-                  {/* Transposed Written Notes & Degrees */}
+                  {/* Transposed Written Notes & Degrees + Concert Reference */}
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                       {uniqueScaleNotes.map((n, idx) => (
@@ -150,6 +159,16 @@ export const PentatonicLibrary: React.FC<PentatonicLibraryProps> = ({
                         </span>
                       ))}
                     </div>
+                    {concertRefNotes.length > 0 && (
+                      <p className="mt-1 text-xs text-stone-500 dark:text-zinc-400">
+                        <span className="font-medium text-stone-600 dark:text-zinc-300">
+                          Banda ({concertKeyLabel}):
+                        </span>{' '}
+                        {concertRefNotes
+                          .map((cn) => formatSpelledNote(cn, notation, false))
+                          .join(' · ')}
+                      </p>
+                    )}
                     <p className="mt-1 text-xs text-stone-500 dark:text-zinc-400">
                       {scale.character}
                     </p>

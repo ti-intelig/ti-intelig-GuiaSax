@@ -75,6 +75,7 @@ export default function App() {
 
   // Core 1-tap state: Band Key (Concert) + Sax Tuning + Scale + Pattern
   const [concertPitchClass, setConcertPitchClass] = useState<number>(0); // Dó (C)
+  const [keyInputMode, setKeyInputMode] = useState<'band' | 'sax'>('band');
   const [instrumentId, setInstrumentId] = useState<InstrumentId>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_INSTRUMENT) as InstrumentId | null;
@@ -180,10 +181,16 @@ export default function App() {
     [transposedPitchClass, isMinorLikeScale]
   );
 
-  // Core 5 (or 6 for blues) notes of the active pentatonic in the transposed key
+  // Core 5 (or 6 for blues) notes of the active pentatonic in the transposed Sax key
   const scaleNotes = useMemo(
     () => buildScaleNotes(transposedPitchClass, activeScale, 1, 'low').slice(0, activeScale.intervals.length),
     [transposedPitchClass, activeScale]
+  );
+
+  // Reference 5 (or 6 for blues) notes of the same pentatonic in Concert Pitch (Band / Som Real)
+  const concertScaleNotes = useMemo(
+    () => buildScaleNotes(concertPitchClass, activeScale, 1, 'low').slice(0, activeScale.intervals.length),
+    [concertPitchClass, activeScale]
   );
 
   const categoryVariations = useMemo(
@@ -499,16 +506,44 @@ export default function App() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT PANEL (5 cols): 1-TAP BAND KEY & SAX SETUP */}
             <section className="lg:col-span-5 bg-white dark:bg-[#17181C] border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 space-y-5">
-              {/* Step 1: Band Key Pad + Live Microphone Key Listener */}
+              {/* Step 1: Band/Sax Key Pad + Live Microphone Key Listener */}
               <div className="space-y-3.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <h1 className="text-base font-semibold text-stone-900 dark:text-zinc-50">
-                    Qual é o tom da banda?
+                    {keyInputMode === 'band' ? 'Qual é o tom da banda?' : `Tom direto no ${instrument.shortName}`}
                   </h1>
                   <span className="font-mono text-xs text-stone-500 dark:text-zinc-400">
-                    Toque ou ouça
+                    {keyInputMode === 'band' ? 'Toque ou ouça' : 'Escala no sax'}
                   </span>
                 </div>
+
+                {/* Switch between entering Band key (Concert) or picking the scale key directly for the Sax */}
+                {instrument.writtenOffset !== 0 && (
+                  <div className="w-full grid grid-cols-2 items-center p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => setKeyInputMode('band')}
+                      className={`min-h-[38px] px-2 text-xs font-medium rounded-lg flex items-center justify-center transition-colors whitespace-nowrap cursor-pointer ${
+                        keyInputMode === 'band'
+                          ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
+                          : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900'
+                      }`}
+                    >
+                      Tom da Banda ({concertKey.solfege})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setKeyInputMode('sax')}
+                      className={`min-h-[38px] px-2 text-xs font-medium rounded-lg flex items-center justify-center transition-colors whitespace-nowrap cursor-pointer ${
+                        keyInputMode === 'sax'
+                          ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
+                          : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900'
+                      }`}
+                    >
+                      Tom no Sax ({transposedKeyLabel.solfege})
+                    </button>
+                  </div>
+                )}
 
                 {/* Live Microphone Trigger (visible inline on tablet/desktop; mobile uses bottom thumb dock) */}
                 {!isListening ? (
@@ -666,14 +701,23 @@ export default function App() {
 
                 <div className="grid grid-cols-4 gap-2">
                   {CONCERT_KEYS.map((k) => {
-                    const active = k.pitchClass === concertPitchClass;
+                    const active =
+                      keyInputMode === 'band' || instrument.writtenOffset === 0
+                        ? k.pitchClass === concertPitchClass
+                        : k.pitchClass === transposedPitchClass;
                     return (
                       <button
                         key={k.pitchClass}
                         type="button"
                         onClick={() => {
                           if (isListening) setAutoApplyMic(false);
-                          setConcertPitchClass(k.pitchClass);
+                          if (keyInputMode === 'sax' && instrument.writtenOffset !== 0) {
+                            const derivedConcertPc =
+                              (((k.pitchClass - instrument.writtenOffset) % 12) + 12) % 12;
+                            setConcertPitchClass(derivedConcertPc);
+                          } else {
+                            setConcertPitchClass(k.pitchClass);
+                          }
                           setSelectedStepIndex(0);
                         }}
                         className={`min-h-[58px] rounded-xl border transition-colors flex flex-col items-center justify-center leading-tight cursor-pointer active:scale-[0.98] ${
@@ -747,18 +791,20 @@ export default function App() {
                   Afinação do seu Saxofone
                 </span>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      { id: 'tenor-bb', title: 'Sax Si♭', sub: 'Tenor / Soprano' },
-                      { id: 'alto-eb', title: 'Sax Mi♭', sub: 'Alto / Barítono' },
+                      { id: 'tenor-bb', title: 'Sax Si♭', sub: 'Tenor / Sop.' },
+                      { id: 'alto-eb', title: 'Sax Mi♭', sub: 'Alto / Barít.' },
+                      { id: 'concert-c', title: 'Som Real', sub: 'Dó (C)' },
                     ] as { id: InstrumentId; title: string; sub: string }[]
                   ).map((opt) => {
                     const isSelected =
                       (opt.id === 'tenor-bb' &&
                         (instrumentId === 'tenor-bb' || instrumentId === 'soprano-bb')) ||
                       (opt.id === 'alto-eb' &&
-                        (instrumentId === 'alto-eb' || instrumentId === 'baritone-eb'));
+                        (instrumentId === 'alto-eb' || instrumentId === 'baritone-eb')) ||
+                      (opt.id === 'concert-c' && instrumentId === 'concert-c');
                     return (
                       <button
                         key={opt.id}
@@ -767,15 +813,17 @@ export default function App() {
                           setInstrumentId(opt.id);
                           setSelectedStepIndex(0);
                         }}
-                        className={`min-h-[54px] px-3.5 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                        className={`min-h-[54px] px-2.5 py-2 rounded-xl border text-center transition-colors cursor-pointer ${
                           isSelected
                             ? 'bg-stone-900 border-stone-900 text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
                             : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-800 dark:text-zinc-200 hover:border-stone-400'
                         }`}
                       >
-                        <div className="text-sm font-semibold">{opt.title}</div>
+                        <div className="text-xs sm:text-sm font-semibold whitespace-nowrap">
+                          {opt.title}
+                        </div>
                         <div
-                          className={`text-xs ${
+                          className={`text-[11px] whitespace-nowrap ${
                             isSelected
                               ? 'text-stone-300 dark:text-zinc-600'
                               : 'text-stone-500 dark:text-zinc-400'
@@ -789,8 +837,8 @@ export default function App() {
                 </div>
 
                 {/* Compact notation + dark stage toggle */}
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <div className="inline-flex items-center p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800">
+                <div className="flex items-stretch gap-2 pt-1">
+                  <div className="flex-1 grid grid-cols-3 items-center p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800">
                     {(
                       [
                         { id: 'both', label: 'Dó · C' },
@@ -802,7 +850,7 @@ export default function App() {
                         key={opt.id}
                         type="button"
                         onClick={() => setNotation(opt.id)}
-                        className={`min-h-[38px] px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`min-h-[38px] px-2 text-xs font-medium rounded-lg flex items-center justify-center transition-colors whitespace-nowrap cursor-pointer ${
                           notation === opt.id
                             ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
                             : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900'
@@ -816,7 +864,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setIsDark((v) => !v)}
-                    className="min-h-[44px] inline-flex items-center gap-2 px-3.5 text-xs font-medium rounded-xl border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-900 text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap cursor-pointer"
+                    className="min-h-[46px] inline-flex items-center justify-center gap-2 px-3.5 text-xs font-medium rounded-xl border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-900 text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                     {isDark ? 'Claro' : 'Modo Palco'}
@@ -860,7 +908,7 @@ export default function App() {
                         [...scaleNotes.map((n) => n.midi), scaleNotes[0].midi + 12]
                       )
                     }
-                    className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-xl border border-stone-300 dark:border-zinc-700 text-stone-800 dark:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 dark:border-zinc-700 text-stone-800 dark:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Volume2 className="w-4 h-4" />
                     Ouvir Escala
@@ -906,7 +954,7 @@ export default function App() {
                         <span className="text-lg sm:text-2xl font-bold tracking-tight leading-tight whitespace-nowrap">
                           {notation === 'cipher' ? note.cipher : note.solfege}
                         </span>
-                        <span className="mt-1 font-mono text-[11px] sm:text-xs text-stone-500 dark:text-zinc-400 whitespace-nowrap">
+                        <span className="mt-1 font-mono tabular-nums text-[11px] sm:text-xs text-stone-500 dark:text-zinc-400 whitespace-nowrap">
                           {notation === 'both'
                             ? `${note.cipher} · ${note.degreeLabel}`
                             : note.degreeLabel}
@@ -914,13 +962,51 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+
+                  {/* CONCERT / BAND REFERENCE PENTATONIC SCALE FOR SIDE-BY-SIDE OBSERVATION */}
+                  {instrument.writtenOffset !== 0 && (
+                    <div className="mt-4 pt-4 border-t border-dashed border-stone-200 dark:border-zinc-800">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2.5">
+                        <span className="text-xs font-medium text-stone-500 dark:text-zinc-400">
+                          Referência da Banda em Som Real ({concertDisplay} {activeScale.shortName})
+                        </span>
+                        <span className="font-mono text-[11px] text-stone-400 dark:text-zinc-500">
+                          Equivalência grau a grau
+                        </span>
+                      </div>
+
+                      <div
+                        className={`grid gap-1.5 sm:gap-2.5 ${
+                          concertScaleNotes.length === 6 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-5'
+                        }`}
+                      >
+                        {concertScaleNotes.map((cNote, idx) => (
+                          <button
+                            key={`cnote-${idx}`}
+                            type="button"
+                            onClick={() => saxAudio.playSaxNote(cNote.midi, 0.5, 0, cNote.isTonic)}
+                            className="min-h-[54px] px-1 rounded-xl border border-stone-200/80 dark:border-zinc-800/80 bg-[#FCFBF9] dark:bg-[#131418] text-stone-700 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-zinc-600 flex flex-col items-center justify-center transition-colors cursor-pointer active:scale-[0.97]"
+                          >
+                            <span className="text-sm sm:text-base font-semibold leading-tight whitespace-nowrap">
+                              {notation === 'cipher' ? cNote.cipher : cNote.solfege}
+                            </span>
+                            <span className="mt-0.5 font-mono tabular-nums text-[10px] sm:text-[11px] text-stone-400 dark:text-zinc-500 whitespace-nowrap">
+                              {notation === 'both'
+                                ? `${cNote.cipher} · ${cNote.degreeLabel}`
+                                : cNote.degreeLabel}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* MELODIC PATTERNS CARD (4 SIMPLE BIG TABS) */}
               <div className="bg-white dark:bg-[#17181C] border border-stone-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
                 <div className="p-5 border-b border-stone-200 dark:border-zinc-800 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <h2 className="text-base font-semibold text-stone-900 dark:text-zinc-50">
                         Padrões Melódicos
@@ -931,11 +1017,11 @@ export default function App() {
                     </div>
 
                     {/* Simple view toggle: Giant Notes vs Sheet Music */}
-                    <div className="inline-flex items-center p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800">
+                    <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-grid items-center p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800">
                       <button
                         type="button"
                         onClick={() => setShowStaff(false)}
-                        className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                           !showStaff
                             ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
                             : 'text-stone-600 dark:text-zinc-400'
@@ -947,7 +1033,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setShowStaff(true)}
-                        className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                           showStaff
                             ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
                             : 'text-stone-600 dark:text-zinc-400'
@@ -986,8 +1072,8 @@ export default function App() {
                     })}
                   </div>
 
-                  {/* Clean variation chips (only 3 subtle options for the active pattern) */}
-                  <div className="flex flex-wrap items-center gap-2">
+                  {/* Clean variation chips (3 aligned full-width buttons on phone & tablet) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {categoryVariations.map((v) => {
                       const active = v.id === activeVariation.id;
                       return (
@@ -1001,7 +1087,7 @@ export default function App() {
                               window.setTimeout(() => startPlayback(), 20);
                             }
                           }}
-                          className={`min-h-[36px] px-3 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                          className={`w-full min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-xl border text-center transition-colors cursor-pointer ${
                             active
                               ? 'bg-amber-50 border-amber-600 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400 dark:text-amber-200'
                               : 'border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
@@ -1098,13 +1184,13 @@ export default function App() {
                   )}
                 </div>
 
-                {/* SIMPLE 1-ROW PLAYBACK BAR */}
-                <div className="px-5 py-4 border-t border-stone-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
+                {/* FULL-WIDTH RESPONSIVE PLAYBACK BAR (PHONE & TABLET ALIGNED) */}
+                <div className="px-4 sm:px-5 py-4 border-t border-stone-200 dark:border-zinc-800 grid grid-cols-1 lg:grid-cols-12 items-center gap-2.5 sm:gap-3">
+                  <div className="lg:col-span-6 grid grid-cols-3 gap-2 w-full">
                     <button
                       type="button"
                       onClick={togglePlay}
-                      className={`min-h-[46px] inline-flex items-center gap-2 px-5 text-sm font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`col-span-2 w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 text-sm font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer active:scale-[0.98] ${
                         isPlaying
                           ? 'bg-amber-700 hover:bg-amber-800 text-white dark:bg-amber-500 dark:hover:bg-amber-400 dark:text-zinc-950'
                           : 'bg-stone-900 hover:bg-stone-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950'
@@ -1112,12 +1198,12 @@ export default function App() {
                     >
                       {isPlaying ? (
                         <>
-                          <Square className="w-4 h-4 fill-current" />
+                          <Square className="w-4 h-4 fill-current shrink-0" />
                           Parar
                         </>
                       ) : (
                         <>
-                          <Play className="w-4 h-4 fill-current" />
+                          <Play className="w-4 h-4 fill-current shrink-0" />
                           Ouvir Padrão
                         </>
                       )}
@@ -1127,19 +1213,19 @@ export default function App() {
                       type="button"
                       onClick={() => setLoop((v) => !v)}
                       aria-pressed={loop}
-                      className={`min-h-[46px] inline-flex items-center gap-1.5 px-3.5 text-xs sm:text-sm font-medium rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`col-span-1 w-full min-h-[48px] inline-flex items-center justify-center gap-1.5 px-3 text-xs sm:text-sm font-medium rounded-xl border transition-colors whitespace-nowrap cursor-pointer active:scale-[0.98] ${
                         loop
                           ? 'bg-amber-50 border-amber-600 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400 dark:text-amber-200'
                           : 'border-stone-300 dark:border-zinc-700 text-stone-600 dark:text-zinc-400'
                       }`}
                     >
-                      <Repeat className="w-4 h-4" />
+                      <Repeat className="w-4 h-4 shrink-0" />
                       Loop
                     </button>
                   </div>
 
-                  {/* Simple 3-speed selector instead of fiddly sliders on a tablet */}
-                  <div className="inline-flex items-center p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800">
+                  {/* Full-width 3-speed segmented selector aligned with the buttons above */}
+                  <div className="lg:col-span-6 w-full grid grid-cols-3 items-center p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800">
                     {TEMPO_PRESETS.map((preset) => {
                       const active = bpm === preset.bpm;
                       return (
@@ -1147,7 +1233,7 @@ export default function App() {
                           key={preset.label}
                           type="button"
                           onClick={() => setBpm(preset.bpm)}
-                          className={`min-h-[38px] px-3 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                          className={`w-full min-h-[40px] px-2 text-xs sm:text-sm font-medium rounded-lg flex items-center justify-center transition-colors whitespace-nowrap cursor-pointer ${
                             active
                               ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
                               : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900'
@@ -1169,6 +1255,7 @@ export default function App() {
           <div className="-mt-6">
             <PentatonicLibrary
               transposedTonicPc={transposedPitchClass}
+              concertTonicPc={concertPitchClass}
               concertKeyLabel={concertDisplay}
               instrument={instrument}
               activeScaleId={scaleId}

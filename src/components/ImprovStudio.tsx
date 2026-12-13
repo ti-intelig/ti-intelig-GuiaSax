@@ -415,13 +415,13 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
             </div>
 
             {/* Sheet Utility Buttons */}
-            <div className="print:hidden flex flex-wrap items-center gap-2 shrink-0">
+            <div className="print:hidden w-full lg:w-auto grid grid-cols-2 sm:grid-cols-3 lg:flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() =>
                   onApplySongToStage(sheet.concertPitchClass, sheet.recommendedScaleId)
                 }
-                className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 text-xs font-semibold rounded-xl border border-amber-600/60 dark:border-amber-400/50 bg-amber-50/70 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200 hover:bg-amber-100/80 transition-colors whitespace-nowrap cursor-pointer"
+                className="col-span-2 sm:col-span-1 w-full lg:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 text-xs font-semibold rounded-xl border border-amber-600/60 dark:border-amber-400/50 bg-amber-50/70 dark:bg-amber-500/10 text-amber-900 dark:text-amber-200 hover:bg-amber-100/80 transition-colors whitespace-nowrap cursor-pointer"
               >
                 Abrir tom no Palco
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -431,7 +431,7 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
                 type="button"
                 disabled={isLoading}
                 onClick={() => void handleGenerate()}
-                className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 text-xs font-medium rounded-xl border border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap cursor-pointer"
+                className="w-full lg:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 text-xs font-medium rounded-xl border border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Nova variação
@@ -440,7 +440,7 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 text-xs font-medium rounded-xl border border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap cursor-pointer"
+                className="w-full lg:w-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 text-xs font-medium rounded-xl border border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 Imprimir
@@ -449,12 +449,12 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
           </div>
 
           {/* Playback Controls Bar */}
-          <div className="print:hidden px-5 sm:px-6 py-3.5 bg-stone-50/80 dark:bg-zinc-900/50 border-b border-stone-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="print:hidden px-4 sm:px-6 py-3.5 bg-stone-50/80 dark:bg-zinc-900/50 border-b border-stone-200 dark:border-zinc-800 grid grid-cols-1 lg:grid-cols-12 items-center gap-2.5 sm:gap-3">
+            <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-2 w-full">
               <button
                 type="button"
                 onClick={toggleSoloPlay}
-                className={`min-h-[44px] inline-flex items-center gap-2 px-5 text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
+                className={`col-span-2 w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
                   isPlayingSolo
                     ? 'bg-amber-700 hover:bg-amber-800 text-white dark:bg-amber-500 dark:hover:bg-amber-400 dark:text-zinc-950'
                     : 'bg-stone-900 hover:bg-stone-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950'
@@ -477,7 +477,7 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
                 type="button"
                 onClick={() => setSoloLoop((v) => !v)}
                 aria-pressed={soloLoop}
-                className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 text-xs font-medium rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                className={`w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 text-xs font-medium rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
                   soloLoop
                     ? 'bg-amber-50 border-amber-600 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400 dark:text-amber-200'
                     : 'bg-white dark:bg-zinc-900 border-stone-300 dark:border-zinc-700 text-stone-600 dark:text-zinc-400'
@@ -491,7 +491,7 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
                 type="button"
                 onClick={() => setSoloMetronome((v) => !v)}
                 aria-pressed={soloMetronome}
-                className={`min-h-[44px] px-3.5 text-xs font-medium rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                className={`w-full min-h-[46px] inline-flex items-center justify-center px-3 text-xs font-medium rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
                   soloMetronome
                     ? 'bg-amber-50 border-amber-600 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400 dark:text-amber-200'
                     : 'bg-white dark:bg-zinc-900 border-stone-300 dark:border-zinc-700 text-stone-600 dark:text-zinc-400'
@@ -501,28 +501,30 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
               </button>
             </div>
 
-            {/* Clean Stepper BPM Control for Tablets */}
-            <div className="inline-flex items-center gap-2">
-              <span className="text-xs text-stone-500 dark:text-zinc-400">Andamento:</span>
-              <button
-                type="button"
-                aria-label="Diminuir BPM"
-                onClick={() => setSoloBpm((b) => Math.max(56, b - 4))}
-                className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-200 cursor-pointer"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <span className="font-mono text-xs font-semibold text-stone-900 dark:text-zinc-100 w-16 text-center">
-                {soloBpm} BPM
-              </span>
-              <button
-                type="button"
-                aria-label="Aumentar BPM"
-                onClick={() => setSoloBpm((b) => Math.min(172, b + 4))}
-                className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-200 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
+            {/* Clean Full-Width Stepper BPM Control for Phones & Tablets */}
+            <div className="lg:col-span-4 w-full flex items-center justify-between lg:justify-end gap-2 bg-white dark:bg-zinc-900 lg:bg-transparent lg:dark:bg-transparent px-3 py-1.5 lg:p-0 rounded-xl border border-stone-200 dark:border-zinc-800 lg:border-0">
+              <span className="text-xs font-medium text-stone-500 dark:text-zinc-400">Andamento</span>
+              <div className="inline-flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Diminuir BPM"
+                  onClick={() => setSoloBpm((b) => Math.max(56, b - 4))}
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-200 cursor-pointer"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="font-mono text-xs font-semibold tabular-nums text-stone-900 dark:text-zinc-100 w-16 text-center">
+                  {soloBpm} BPM
+                </span>
+                <button
+                  type="button"
+                  aria-label="Aumentar BPM"
+                  onClick={() => setSoloBpm((b) => Math.min(172, b + 4))}
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-200 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
