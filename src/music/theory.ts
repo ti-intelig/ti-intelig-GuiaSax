@@ -512,6 +512,50 @@ function getCleanTonicSpelling(
   return { letterIndex: 0, accidental: 0 };
 }
 
+export function getEnharmonicCounterpart(note: {
+  pitchClass: number;
+  cipher: string;
+  solfege: string;
+}): { cipher: string; solfege: string } | null {
+  const pc = ((note.pitchClass % 12) + 12) % 12;
+  const sharpCipher = SHARP_CIPHER[pc];
+  const flatCipher = FLAT_CIPHER[pc];
+  const sharpSolfege = SHARP_SOLFEGE[pc];
+  const flatSolfege = FLAT_SOLFEGE[pc];
+
+  // Chromatic (black-key) notes always have an enharmonic pair (C#/Db, D#/Eb, F#/Gb, G#/Ab, A#/Bb)
+  if (sharpCipher !== flatCipher) {
+    if (note.cipher === sharpCipher) {
+      return { cipher: flatCipher, solfege: flatSolfege };
+    }
+    return { cipher: sharpCipher, solfege: sharpSolfege };
+  }
+
+  // Theoretical enharmonics on white keys (e.g. E# -> F, Fb -> E, B# -> C, Cb -> B)
+  if (note.cipher !== sharpCipher) {
+    return { cipher: sharpCipher, solfege: sharpSolfege };
+  }
+
+  return null;
+}
+
+export function formatNoteWithEnharmonic(
+  note: { pitchClass: number; cipher: string; solfege: string },
+  notation: NotationStyle
+): {
+  primary: string;
+  enharmonic: string | null;
+  combined: string;
+  cipherCombined: string;
+} {
+  const alt = getEnharmonicCounterpart(note);
+  const primary = notation === 'cipher' ? note.cipher : note.solfege;
+  const enharmonic = alt ? (notation === 'cipher' ? alt.cipher : alt.solfege) : null;
+  const combined = enharmonic ? `${primary}/${enharmonic}` : primary;
+  const cipherCombined = alt ? `${note.cipher}/${alt.cipher}` : note.cipher;
+  return { primary, enharmonic, combined, cipherCombined };
+}
+
 export function formatPitchClass(
   pitchClass: number,
   preferFlats: boolean,
@@ -520,20 +564,35 @@ export function formatPitchClass(
   const pc = ((pitchClass % 12) + 12) % 12;
   const cipher = preferFlats ? FLAT_CIPHER[pc] : SHARP_CIPHER[pc];
   const solfege = preferFlats ? FLAT_SOLFEGE[pc] : SHARP_SOLFEGE[pc];
-  if (notation === 'cipher') return cipher;
-  if (notation === 'solfege') return solfege;
-  return `${solfege} (${cipher})`;
+  const alt = getEnharmonicCounterpart({ pitchClass: pc, cipher, solfege });
+  const cipherText = alt ? `${cipher}/${alt.cipher}` : cipher;
+  const solfegeText = alt ? `${solfege}/${alt.solfege}` : solfege;
+  if (notation === 'cipher') return cipherText;
+  if (notation === 'solfege') return solfegeText;
+  return `${solfegeText} (${cipherText})`;
 }
 
 export function formatSpelledNote(
-  note: Pick<SpelledNote, 'cipher' | 'solfege' | 'octave'>,
+  note: Pick<SpelledNote, 'cipher' | 'solfege' | 'octave'> & { pitchClass?: number },
   notation: NotationStyle,
   withOctave = false
 ): string {
   const oct = withOctave ? String(note.octave) : '';
-  if (notation === 'cipher') return `${note.cipher}${oct}`;
-  if (notation === 'solfege') return `${note.solfege}${oct}`;
-  return `${note.solfege}${oct} · ${note.cipher}${oct}`;
+  const alt =
+    typeof note.pitchClass === 'number'
+      ? getEnharmonicCounterpart({
+          pitchClass: note.pitchClass,
+          cipher: note.cipher,
+          solfege: note.solfege,
+        })
+      : null;
+
+  const cipherText = alt ? `${note.cipher}${oct}/${alt.cipher}${oct}` : `${note.cipher}${oct}`;
+  const solfegeText = alt ? `${note.solfege}${oct}/${alt.solfege}${oct}` : `${note.solfege}${oct}`;
+
+  if (notation === 'cipher') return cipherText;
+  if (notation === 'solfege') return solfegeText;
+  return `${solfegeText} · ${cipherText}`;
 }
 
 export function formatMidiSimple(
@@ -543,8 +602,17 @@ export function formatMidiSimple(
 ): string {
   const pc = ((midi % 12) + 12) % 12;
   const octave = Math.floor(midi / 12) - 1;
-  const cipher = `${preferFlats ? FLAT_CIPHER[pc] : SHARP_CIPHER[pc]}${octave}`;
-  const solfege = `${preferFlats ? FLAT_SOLFEGE[pc] : SHARP_SOLFEGE[pc]}${octave}`;
+  const baseCipher = preferFlats ? FLAT_CIPHER[pc] : SHARP_CIPHER[pc];
+  const baseSolfege = preferFlats ? FLAT_SOLFEGE[pc] : SHARP_SOLFEGE[pc];
+  const alt = getEnharmonicCounterpart({
+    pitchClass: pc,
+    cipher: baseCipher,
+    solfege: baseSolfege,
+  });
+  const cipher = alt ? `${baseCipher}${octave}/${alt.cipher}${octave}` : `${baseCipher}${octave}`;
+  const solfege = alt
+    ? `${baseSolfege}${octave}/${alt.solfege}${octave}`
+    : `${baseSolfege}${octave}`;
   if (notation === 'cipher') return cipher;
   if (notation === 'solfege') return solfege;
   return `${solfege} (${cipher})`;
@@ -560,13 +628,50 @@ export function getTransposedPitchClass(
 export function getKeyLabelForPitchClass(
   pitchClass: number,
   isMinorLike = false
-): { cipher: string; solfege: string; preferFlats: boolean } {
-  const { letterIndex, accidental } = getCleanTonicSpelling(pitchClass, isMinorLike);
+): {
+  cipher: string;
+  solfege: string;
+  altCipher?: string;
+  altSolfege?: string;
+  preferFlats: boolean;
+} {
+  const pc = ((pitchClass % 12) + 12) % 12;
+  const { letterIndex, accidental } = getCleanTonicSpelling(pc, isMinorLike);
   const accStr = accidental === 1 ? '♯' : accidental === -1 ? '♭' : '';
+  const cipher = `${LETTER_NAMES_CIPHER[letterIndex]}${accStr}`;
+  const solfege = `${LETTER_NAMES_SOLFEGE[letterIndex]}${accStr}`;
+  const alt = getEnharmonicCounterpart({ pitchClass: pc, cipher, solfege });
   return {
-    cipher: `${LETTER_NAMES_CIPHER[letterIndex]}${accStr}`,
-    solfege: `${LETTER_NAMES_SOLFEGE[letterIndex]}${accStr}`,
-    preferFlats: accidental === -1 || pitchClass === 5,
+    cipher,
+    solfege,
+    altCipher: alt?.cipher,
+    altSolfege: alt?.solfege,
+    preferFlats: accidental === -1 || pc === 5,
+  };
+}
+
+export function formatKeyWithEnharmonic(
+  key: {
+    cipher: string;
+    solfege: string;
+    altCipher?: string;
+    altSolfege?: string;
+  },
+  notation: NotationStyle
+): { main: string; secondary: string | null; full: string } {
+  const solfegePair = key.altSolfege ? `${key.solfege}/${key.altSolfege}` : key.solfege;
+  const cipherPair = key.altCipher ? `${key.cipher}/${key.altCipher}` : key.cipher;
+
+  if (notation === 'cipher') {
+    return { main: cipherPair, secondary: null, full: cipherPair };
+  }
+  if (notation === 'solfege') {
+    return { main: solfegePair, secondary: null, full: solfegePair };
+  }
+  return {
+    main: solfegePair,
+    secondary: cipherPair,
+    full: `${solfegePair} (${cipherPair})`,
   };
 }
 

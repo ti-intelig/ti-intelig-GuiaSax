@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { NotationStyle, PatternStep } from '../music/theory';
+import { NotationStyle, PatternStep, formatNoteWithEnharmonic } from '../music/theory';
 
 interface StaffNotationProps {
   steps: PatternStep[];
@@ -11,7 +11,7 @@ interface StaffNotationProps {
 
 const HALF_STEP = 5.5;
 const STAFF_TOP_Y = 58; // F5 (staffStep = 10)
-const SYSTEM_HEIGHT = 158;
+const SYSTEM_HEIGHT = 166;
 const VIEWBOX_WIDTH = 860;
 const CLEF_AREA_WIDTH = 72;
 const RIGHT_MARGIN = 26;
@@ -21,13 +21,13 @@ function stepToY(staffStep: number): number {
 }
 
 function getShortNoteLabel(step: PatternStep, notation: NotationStyle): string {
-  if (notation === 'cipher') return step.note.cipher;
-  if (notation === 'solfege') return step.note.solfege;
-  return `${step.note.solfege}`;
+  const fmt = formatNoteWithEnharmonic(step.note, notation);
+  return fmt.combined;
 }
 
 function getSubNoteLabel(step: PatternStep, notation: NotationStyle): string {
-  if (notation === 'both') return `${step.note.cipher} · ${step.note.degreeLabel}`;
+  const fmt = formatNoteWithEnharmonic(step.note, notation);
+  if (notation === 'both') return `${fmt.cipherCombined} · ${step.note.degreeLabel}`;
   return step.note.degreeLabel;
 }
 
@@ -335,30 +335,36 @@ export const StaffNotation: React.FC<StaffNotationProps> = ({
                       className={`${noteFillClass} transition-transform duration-150`}
                     />
 
-                    {/* Written Note Name below staff */}
-                    <text
-                      x={cx}
-                      y={offsetY + 129}
-                      textAnchor="middle"
-                      fontSize="11.5"
-                      fontWeight={isHighlighted || step.note.isTonic ? '700' : '500'}
-                      className={
-                        isHighlighted
-                          ? 'fill-amber-800 dark:fill-amber-300'
-                          : step.note.isBlueNote
-                          ? 'fill-sky-700 dark:fill-sky-400'
-                          : 'fill-stone-800 dark:fill-zinc-200'
-                      }
-                    >
-                      {getShortNoteLabel(step, notation)}
-                    </text>
+                    {/* Written Note Name below staff (with enharmonic pair when applicable) */}
+                    {(() => {
+                      const label = getShortNoteLabel(step, notation);
+                      const isPair = label.includes('/');
+                      return (
+                        <text
+                          x={cx}
+                          y={offsetY + 129}
+                          textAnchor="middle"
+                          fontSize={isPair ? '9.2' : '11.5'}
+                          fontWeight={isHighlighted || step.note.isTonic ? '700' : '500'}
+                          className={
+                            isHighlighted
+                              ? 'fill-amber-800 dark:fill-amber-300'
+                              : step.note.isBlueNote
+                              ? 'fill-sky-700 dark:fill-sky-400'
+                              : 'fill-stone-800 dark:fill-zinc-200'
+                          }
+                        >
+                          {label}
+                        </text>
+                      );
+                    })()}
 
                     {/* Degree / Cipher sub-label */}
                     <text
                       x={cx}
-                      y={offsetY + 144}
+                      y={offsetY + 145}
                       textAnchor="middle"
-                      fontSize="9.5"
+                      fontSize="9"
                       className="fill-stone-500 dark:fill-zinc-400 font-mono"
                     >
                       {getSubNoteLabel(step, notation)}

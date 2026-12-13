@@ -25,7 +25,9 @@ import {
   PatternCategoryId,
   PentatonicId,
   buildScaleNotes,
+  formatKeyWithEnharmonic,
   formatMidiSimple,
+  formatNoteWithEnharmonic,
   formatSpelledNote,
   generateMelodicPattern,
   getKeyLabelForPitchClass,
@@ -394,18 +396,12 @@ export default function App() {
     setActiveView('palco');
   };
 
-  const concertDisplay =
-    notation === 'cipher'
-      ? concertKey.cipher
-      : notation === 'solfege'
-      ? concertKey.solfege
-      : `${concertKey.solfege} (${concertKey.cipher})`;
+  const concertKeyFormatted = formatKeyWithEnharmonic(concertKey, notation);
+  const transposedKeyFormatted = formatKeyWithEnharmonic(transposedKeyLabel, notation);
 
-  const transposedMain =
-    notation === 'cipher' ? transposedKeyLabel.cipher : transposedKeyLabel.solfege;
-
-  const transposedSecondary =
-    notation === 'both' ? transposedKeyLabel.cipher : null;
+  const concertDisplay = concertKeyFormatted.full;
+  const transposedMain = transposedKeyFormatted.main;
+  const transposedSecondary = transposedKeyFormatted.secondary;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -529,7 +525,7 @@ export default function App() {
                           : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900'
                       }`}
                     >
-                      Tom da Banda ({concertKey.solfege})
+                      Banda ({concertKeyFormatted.main})
                     </button>
                     <button
                       type="button"
@@ -540,7 +536,7 @@ export default function App() {
                           : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900'
                       }`}
                     >
-                      Tom no Sax ({transposedKeyLabel.solfege})
+                      Sax ({transposedKeyFormatted.main})
                     </button>
                   </div>
                 )}
@@ -623,13 +619,17 @@ export default function App() {
                         ? getKeyLabelForPitchClass(sec.pitchClass, sec.mode === 'minor')
                         : null;
 
+                      const detKeyFmt = formatKeyWithEnharmonic(detKey, notation);
+                      const detTransFmt = formatKeyWithEnharmonic(detTransKey, notation);
+                      const secKeyFmt = secKey ? formatKeyWithEnharmonic(secKey, notation) : null;
+
                       return (
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-baseline justify-between gap-2">
                             <p className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-zinc-100">
-                              Banda: {detKey.solfege} ({detKey.cipher}) {detModeLabel} →{' '}
+                              Banda: {detKeyFmt.full} {detModeLabel} →{' '}
                               <span className="text-amber-800 dark:text-amber-300">
-                                Sax: {detTransKey.solfege} {detModeLabel}
+                                Sax: {detTransFmt.main} {detModeLabel}
                               </span>
                             </p>
                             <span className="font-mono text-xs text-stone-600 dark:text-zinc-400">
@@ -664,7 +664,7 @@ export default function App() {
                                 </button>
                               )}
 
-                              {sec && secKey && (
+                              {sec && secKeyFmt && (
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -675,7 +675,7 @@ export default function App() {
                                   }}
                                   className="min-h-[34px] px-2.5 text-xs font-medium rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer"
                                 >
-                                  Ou {secKey.solfege} {sec.mode === 'minor' ? 'Menor' : 'Maior'}?
+                                  Ou {secKeyFmt.main} {sec.mode === 'minor' ? 'Menor' : 'Maior'}?
                                 </button>
                               )}
                             </div>
@@ -705,6 +705,8 @@ export default function App() {
                       keyInputMode === 'band' || instrument.writtenOffset === 0
                         ? k.pitchClass === concertPitchClass
                         : k.pitchClass === transposedPitchClass;
+                    const keyFormatted = formatKeyWithEnharmonic(k, notation);
+                    const hasEnharmonic = Boolean(k.altSolfege);
                     return (
                       <button
                         key={k.pitchClass}
@@ -720,24 +722,30 @@ export default function App() {
                           }
                           setSelectedStepIndex(0);
                         }}
-                        className={`min-h-[58px] rounded-xl border transition-colors flex flex-col items-center justify-center leading-tight cursor-pointer active:scale-[0.98] ${
+                        className={`min-h-[60px] px-1 rounded-xl border transition-colors flex flex-col items-center justify-center text-center leading-tight cursor-pointer active:scale-[0.98] ${
                           active
                             ? 'bg-stone-900 border-stone-900 text-white dark:bg-amber-500 dark:border-amber-500 dark:text-zinc-950'
                             : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-900 dark:text-zinc-100 hover:border-stone-400 dark:hover:border-zinc-600'
                         }`}
                       >
-                        <span className="text-base font-semibold">
-                          {notation === 'cipher' ? k.cipher : k.solfege}
+                        <span
+                          className={`${
+                            hasEnharmonic
+                              ? 'text-[12px] sm:text-sm font-semibold'
+                              : 'text-base font-semibold'
+                          } whitespace-nowrap`}
+                        >
+                          {keyFormatted.main}
                         </span>
-                        {notation === 'both' && (
+                        {keyFormatted.secondary && (
                           <span
-                            className={`text-xs font-mono mt-0.5 ${
+                            className={`text-[10px] sm:text-xs font-mono mt-0.5 whitespace-nowrap ${
                               active
                                 ? 'text-stone-300 dark:text-zinc-900/80'
                                 : 'text-stone-400 dark:text-zinc-500'
                             }`}
                           >
-                            {k.cipher}
+                            {keyFormatted.secondary}
                           </span>
                         )}
                       </button>
@@ -931,36 +939,44 @@ export default function App() {
                       scaleNotes.length === 6 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-5'
                     }`}
                   >
-                    {scaleNotes.map((note, idx) => (
-                      <button
-                        key={`pnote-${idx}`}
-                        type="button"
-                        onClick={() =>
-                          saxAudio.playSaxNote(
-                            note.midi - instrument.soundingDrop,
-                            0.55,
-                            0,
+                    {scaleNotes.map((note, idx) => {
+                      const fmt = formatNoteWithEnharmonic(note, notation);
+                      return (
+                        <button
+                          key={`pnote-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            saxAudio.playSaxNote(
+                              note.midi - instrument.soundingDrop,
+                              0.55,
+                              0,
+                              note.isTonic
+                            )
+                          }
+                          className={`min-h-[82px] sm:min-h-[94px] px-1 py-1.5 rounded-2xl border flex flex-col items-center justify-center text-center transition-colors cursor-pointer active:scale-[0.97] ${
                             note.isTonic
-                          )
-                        }
-                        className={`min-h-[74px] sm:min-h-[86px] px-1 rounded-2xl border flex flex-col items-center justify-center transition-colors cursor-pointer active:scale-[0.97] ${
-                          note.isTonic
-                            ? 'bg-amber-50 border-amber-500 text-amber-950 dark:bg-amber-500/15 dark:border-amber-400 dark:text-amber-200'
-                            : note.isBlueNote
-                            ? 'bg-sky-50/70 border-sky-300 text-sky-900 dark:bg-sky-500/10 dark:border-sky-500/50 dark:text-sky-300'
-                            : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-900 dark:text-zinc-50 hover:border-stone-400 dark:hover:border-zinc-600'
-                        }`}
-                      >
-                        <span className="text-lg sm:text-2xl font-bold tracking-tight leading-tight whitespace-nowrap">
-                          {notation === 'cipher' ? note.cipher : note.solfege}
-                        </span>
-                        <span className="mt-1 font-mono tabular-nums text-[11px] sm:text-xs text-stone-500 dark:text-zinc-400 whitespace-nowrap">
-                          {notation === 'both'
-                            ? `${note.cipher} · ${note.degreeLabel}`
-                            : note.degreeLabel}
-                        </span>
-                      </button>
-                    ))}
+                              ? 'bg-amber-50 border-amber-500 text-amber-950 dark:bg-amber-500/15 dark:border-amber-400 dark:text-amber-200'
+                              : note.isBlueNote
+                              ? 'bg-sky-50/70 border-sky-300 text-sky-900 dark:bg-sky-500/10 dark:border-sky-500/50 dark:text-sky-300'
+                              : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-900 dark:text-zinc-50 hover:border-stone-400 dark:hover:border-zinc-600'
+                          }`}
+                        >
+                          <span className="text-lg sm:text-2xl font-bold tracking-tight leading-tight whitespace-nowrap">
+                            {fmt.primary}
+                          </span>
+                          {fmt.enharmonic && (
+                            <span className="text-[11px] sm:text-xs font-semibold leading-tight opacity-75 whitespace-nowrap">
+                              {fmt.enharmonic}
+                            </span>
+                          )}
+                          <span className="mt-1 font-mono tabular-nums text-[10px] sm:text-xs text-stone-500 dark:text-zinc-400 whitespace-nowrap">
+                            {notation === 'both'
+                              ? `${fmt.cipherCombined} · ${note.degreeLabel}`
+                              : note.degreeLabel}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   {/* CONCERT / BAND REFERENCE PENTATONIC SCALE FOR SIDE-BY-SIDE OBSERVATION */}
@@ -980,23 +996,31 @@ export default function App() {
                           concertScaleNotes.length === 6 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-5'
                         }`}
                       >
-                        {concertScaleNotes.map((cNote, idx) => (
-                          <button
-                            key={`cnote-${idx}`}
-                            type="button"
-                            onClick={() => saxAudio.playSaxNote(cNote.midi, 0.5, 0, cNote.isTonic)}
-                            className="min-h-[54px] px-1 rounded-xl border border-stone-200/80 dark:border-zinc-800/80 bg-[#FCFBF9] dark:bg-[#131418] text-stone-700 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-zinc-600 flex flex-col items-center justify-center transition-colors cursor-pointer active:scale-[0.97]"
-                          >
-                            <span className="text-sm sm:text-base font-semibold leading-tight whitespace-nowrap">
-                              {notation === 'cipher' ? cNote.cipher : cNote.solfege}
-                            </span>
-                            <span className="mt-0.5 font-mono tabular-nums text-[10px] sm:text-[11px] text-stone-400 dark:text-zinc-500 whitespace-nowrap">
-                              {notation === 'both'
-                                ? `${cNote.cipher} · ${cNote.degreeLabel}`
-                                : cNote.degreeLabel}
-                            </span>
-                          </button>
-                        ))}
+                        {concertScaleNotes.map((cNote, idx) => {
+                          const cFmt = formatNoteWithEnharmonic(cNote, notation);
+                          return (
+                            <button
+                              key={`cnote-${idx}`}
+                              type="button"
+                              onClick={() => saxAudio.playSaxNote(cNote.midi, 0.5, 0, cNote.isTonic)}
+                              className="min-h-[60px] px-1 py-1.5 rounded-xl border border-stone-200/80 dark:border-zinc-800/80 bg-[#FCFBF9] dark:bg-[#131418] text-stone-700 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-zinc-600 flex flex-col items-center justify-center text-center transition-colors cursor-pointer active:scale-[0.97]"
+                            >
+                              <span className="text-sm sm:text-base font-semibold leading-tight whitespace-nowrap">
+                                {cFmt.primary}
+                              </span>
+                              {cFmt.enharmonic && (
+                                <span className="text-[10px] sm:text-[11px] font-medium leading-tight opacity-75 whitespace-nowrap">
+                                  {cFmt.enharmonic}
+                                </span>
+                              )}
+                              <span className="mt-0.5 font-mono tabular-nums text-[10px] sm:text-[11px] text-stone-400 dark:text-zinc-500 whitespace-nowrap">
+                                {notation === 'both'
+                                  ? `${cFmt.cipherCombined} · ${cNote.degreeLabel}`
+                                  : cNote.degreeLabel}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -1139,13 +1163,14 @@ export default function App() {
                                 const isActive = activeStepIndex === st.stepIndex;
                                 const isSelected =
                                   activeStepIndex === null && selectedStepIndex === st.stepIndex;
+                                const stFmt = formatNoteWithEnharmonic(st.note, notation);
 
                                 return (
                                   <button
                                     key={`st-${st.stepIndex}`}
                                     type="button"
                                     onClick={() => handleSelectStep(st.stepIndex)}
-                                    className={`w-full sm:w-[64px] min-h-[54px] px-1 sm:px-2 py-1.5 rounded-lg flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
+                                    className={`w-full sm:w-[70px] min-h-[62px] px-1 sm:px-2 py-1.5 rounded-lg flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
                                       isActive
                                         ? 'bg-amber-700 text-white dark:bg-amber-500 dark:text-zinc-950'
                                         : isSelected
@@ -1158,8 +1183,19 @@ export default function App() {
                                         isDenseMobile ? 'text-sm sm:text-base' : 'text-base'
                                       } font-bold leading-tight whitespace-nowrap`}
                                     >
-                                      {notation === 'cipher' ? st.note.cipher : st.note.solfege}
+                                      {stFmt.primary}
                                     </span>
+                                    {stFmt.enharmonic && (
+                                      <span
+                                        className={`text-[10px] sm:text-[11px] font-medium leading-tight whitespace-nowrap ${
+                                          isActive
+                                            ? 'text-amber-100/90 dark:text-zinc-900/80'
+                                            : 'text-stone-500 dark:text-zinc-400'
+                                        }`}
+                                      >
+                                        {stFmt.enharmonic}
+                                      </span>
+                                    )}
                                     <span
                                       className={`mt-0.5 ${
                                         isDenseMobile ? 'text-[10px] sm:text-[11px]' : 'text-[11px]'
@@ -1170,7 +1206,7 @@ export default function App() {
                                       }`}
                                     >
                                       {notation === 'both'
-                                        ? `${st.note.cipher} · ${st.note.degreeLabel}`
+                                        ? `${stFmt.cipherCombined} · ${st.note.degreeLabel}`
                                         : st.note.degreeLabel}
                                     </span>
                                   </button>

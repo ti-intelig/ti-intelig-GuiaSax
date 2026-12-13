@@ -6,6 +6,7 @@ import {
   PENTATONIC_SCALES,
   PentatonicId,
   buildScaleNotes,
+  formatKeyWithEnharmonic,
   formatSpelledNote,
   getHarmonicFieldPentatonics,
   getKeyLabelForPitchClass,
@@ -37,12 +38,7 @@ export const PentatonicLibrary: React.FC<PentatonicLibraryProps> = ({
   const [libraryTab, setLibraryTab] = useState<'all' | 'harmonic'>('all');
 
   const keyLabel = getKeyLabelForPitchClass(transposedTonicPc, false);
-  const transposedDisplay =
-    notation === 'cipher'
-      ? keyLabel.cipher
-      : notation === 'solfege'
-      ? keyLabel.solfege
-      : `${keyLabel.solfege} (${keyLabel.cipher})`;
+  const transposedDisplay = formatKeyWithEnharmonic(keyLabel, notation).full;
 
   const harmonicField = getHarmonicFieldPentatonics(transposedTonicPc);
 
@@ -219,19 +215,10 @@ export const PentatonicLibrary: React.FC<PentatonicLibraryProps> = ({
           </div>
           <div className="divide-y divide-stone-200/90 dark:divide-zinc-800/90">
             {harmonicField.map((entry, idx) => {
-              const majName =
-                notation === 'cipher'
-                  ? `${entry.majLabel.cipher} Maior`
-                  : notation === 'solfege'
-                  ? `${entry.majLabel.solfege} Maior`
-                  : `${entry.majLabel.solfege} (${entry.majLabel.cipher}) Maior`;
-
-              const minName =
-                notation === 'cipher'
-                  ? `${entry.minLabel.cipher}m`
-                  : notation === 'solfege'
-                  ? `${entry.minLabel.solfege} Menor`
-                  : `${entry.minLabel.solfege}m (${entry.minLabel.cipher}m)`;
+              const majFormatted = formatKeyWithEnharmonic(entry.majLabel, notation);
+              const minFormatted = formatKeyWithEnharmonic(entry.minLabel, notation);
+              const majName = `${majFormatted.full} Maior`;
+              const minName = `${minFormatted.full} Menor`;
 
               const previewId = `harmonic-${idx}`;
               const isPreviewing = previewingScaleId === previewId;

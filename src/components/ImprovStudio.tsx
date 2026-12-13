@@ -14,6 +14,8 @@ import {
   InstrumentConfig,
   NotationStyle,
   PentatonicId,
+  formatKeyWithEnharmonic,
+  formatNoteWithEnharmonic,
   getKeyLabelForPitchClass,
   getTransposedPitchClass,
   spellWrittenMidiNote,
@@ -236,12 +238,7 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
     return {
       saxPc,
       label,
-      display:
-        notation === 'cipher'
-          ? label.cipher
-          : notation === 'solfege'
-          ? label.solfege
-          : `${label.solfege} (${label.cipher})`,
+      display: formatKeyWithEnharmonic(label, notation).full,
       preferFlats: label.preferFlats,
     };
   }, [sheet, instrument, notation]);
@@ -810,8 +807,21 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
                                     ? 'stroke-amber-600 dark:stroke-amber-400'
                                     : 'stroke-stone-900 dark:stroke-zinc-200';
 
-                                  const shortLabel =
-                                    notation === 'cipher' ? spelled.cipher : spelled.solfege;
+                                  const noteFmt = formatNoteWithEnharmonic(
+                                    {
+                                      pitchClass: ((ev.writtenMidi % 12) + 12) % 12,
+                                      cipher: spelled.cipher,
+                                      solfege: spelled.solfege,
+                                    },
+                                    notation
+                                  );
+                                  const shortLabel = noteFmt.primary;
+                                  const subEnharmonic =
+                                    notation === 'both'
+                                      ? noteFmt.enharmonic
+                                        ? `${noteFmt.enharmonic} (${noteFmt.cipherCombined})`
+                                        : spelled.cipher
+                                      : noteFmt.enharmonic;
                                   const compactText = count >= 8;
 
                                   return (
@@ -981,7 +991,7 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
                                         />
                                       )}
 
-                                      {/* Written Note Name below staff */}
+                                      {/* Written Note Name below staff + enharmonic equivalent when present */}
                                       <text
                                         x={cx}
                                         y={offsetY + 151}
@@ -996,15 +1006,26 @@ export const ImprovStudio: React.FC<ImprovStudioProps> = ({
                                       >
                                         {shortLabel}
                                       </text>
-                                      {notation === 'both' && !compactText && (
+                                      {subEnharmonic && !compactText && (
                                         <text
                                           x={cx}
                                           y={offsetY + 164}
                                           textAnchor="middle"
-                                          fontSize="8.5"
-                                          className="fill-stone-400 dark:fill-zinc-500 font-mono"
+                                          fontSize={subEnharmonic.length > 6 ? '7.4' : '8.4'}
+                                          className="fill-stone-500 dark:fill-zinc-400 font-mono"
                                         >
-                                          {spelled.cipher}
+                                          {subEnharmonic}
+                                        </text>
+                                      )}
+                                      {noteFmt.enharmonic && compactText && (
+                                        <text
+                                          x={cx}
+                                          y={offsetY + 162}
+                                          textAnchor="middle"
+                                          fontSize="7.5"
+                                          className="fill-stone-500 dark:fill-zinc-400"
+                                        >
+                                          {noteFmt.enharmonic}
                                         </text>
                                       )}
                                     </g>
