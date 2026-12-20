@@ -19,7 +19,10 @@ import {
   INSTRUMENTS,
   InstrumentId,
   NotationStyle,
+  PATTERN_CATEGORIES,
+  PATTERN_VARIATIONS,
   PENTATONIC_SCALES,
+  PatternCategoryId,
   PentatonicId,
   buildChordArpeggioSteps,
   buildScaleNotes,
@@ -28,6 +31,7 @@ import {
   formatMidiSimple,
   formatNoteWithEnharmonic,
   formatSpelledNote,
+  generateMelodicPattern,
   getDiatonicChords,
   getKeyLabelForPitchClass,
   getTransposedPitchClass,
@@ -60,6 +64,13 @@ const QUICK_SCALES: { id: PentatonicId; label: string }[] = [
   { id: 'dominant', label: 'Dom 7' },
 ];
 
+const DEFAULT_VARIATION_BY_CATEGORY: Record<PatternCategoryId, string> = {
+  crescente: 'crescente-grupos-3',
+  saltando: 'saltando-tercas',
+  'ida-e-volta': 'ida-volta-arco',
+  repeticao: 'repeticao-dupla',
+};
+
 const STORAGE_KEY_THEME = 'saxtransp_theme_v1';
 const STORAGE_KEY_INSTRUMENT = 'saxtransp_instrument_v1';
 const STORAGE_KEY_NOTATION = 'saxtransp_notation_v1';
@@ -67,7 +78,7 @@ const STORAGE_KEY_NOTATION = 'saxtransp_notation_v1';
 export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('palco');
 
-  // Core 1-tap state: Band Key (Concert) + Sax Tuning + Scale + Chords
+  // Core 1-tap state: Band Key (Concert) + Sax Tuning + Scale + Chords + Melodic Patterns
   const [concertPitchClass, setConcertPitchClass] = useState<number>(0); // Dó (C)
   const [keyInputMode, setKeyInputMode] = useState<'band' | 'sax'>('band');
   const [instrumentId, setInstrumentId] = useState<InstrumentId>(() => {
@@ -80,9 +91,13 @@ export default function App() {
   });
   const [scaleId, setScaleId] = useState<PentatonicId>('major');
   const [showAllChords, setShowAllChords] = useState<boolean>(false);
-  const [chordPerspective, setChordPerspective] = useState<'band' | 'sax'>('band');
+  const [chordPerspective, setChordPerspective] = useState<'band' | 'sax'>('sax');
   const [chordSoundStyle, setChordSoundStyle] = useState<'block' | 'arpeggio'>('block');
-  const [showStaff, setShowStaff] = useState<boolean>(false);
+  const [showChordStaff, setShowChordStaff] = useState<boolean>(false);
+
+  const [patternCategory, setPatternCategory] = useState<PatternCategoryId>('crescente');
+  const [variationId, setVariationId] = useState<string>(DEFAULT_VARIATION_BY_CATEGORY.crescente);
+  const [showPatternStaff, setShowPatternStaff] = useState<boolean>(false);
 
   const [notation, setNotation] = useState<NotationStyle>(() => {
     try {
@@ -93,14 +108,19 @@ export default function App() {
     }
   });
 
-  // Playback state
+  // Playback state (independent highlight for Chords vs Melodic Patterns)
   const [bpm, setBpm] = useState<number>(100);
   const [loop, setLoop] = useState<boolean>(true);
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [playingMode, setPlayingMode] = useState<'chords' | 'pattern' | null>(null);
+  const [lastPlayMode, setLastPlayMode] = useState<'chords' | 'pattern'>('chords');
   const [activeChordIndex, setActiveChordIndex] = useState<number | null>(null);
   const [selectedChordIndex, setSelectedChordIndex] = useState<number>(0);
+  const [activeStepIndex, setActiveStepIndex] = useState<number | null>(null);
   const [selectedStepIndex, setSelectedStepIndex] = useState<number>(0);
   const [previewingScaleId, setPreviewingScaleId] = useState<string | null>(null);
+  const isPlaying = playingMode !== null;
+  const isPlayingChords = playingMode === 'chords';
+  const isPlayingPattern = playingMode === 'pattern';
 
   // Live Microphone Key Detection state
   const [isListening, setIsListening] = useState<boolean>(false);
@@ -217,9 +237,48 @@ export default function App() {
     [displayedChords]
   );
 
-  // Live refs for smooth audio updates without restarting progression
+  // Melodic patterns updated instantaneously with the song key & active pentatonic
+  const categoryVariations = useMemo(
+    () => PATTERN_VARIATIONS.filter((v) => v.category === patternCategory),
+    [patternCategory]
+  );
+
+  const activeVariation = useMemo(
+    () => PATTERN_VARIATIONS.find((v) => v.id === variationId) ?? categoryVariations[0],
+    [variationId, categoryVariations]
+  );
+
+  const patternSteps = useMemo(
+    () =>
+      generateMelodicPattern(
+        transposedPitchClass,
+        activeScale,
+        activeVariation.id,
+        1,
+        'low',
+        instrument
+      ),
+    [transposedPitchClass, activeScale, activeVariation.id, instrument]
+  );
+
+  // Group pattern steps into readable visual phrase chunks for quick reading on a tablet stand
+  const groupedPattern = useMemo(() => {
+    const groups: { groupIndex: number; steps: typeof patternSteps }[] = [];
+    for (const step of patternSteps) {
+      const last = groups[groups.length - 1];
+      if (!last || last.groupIndex !== step.groupIndex) {
+        groups.push({ groupIndex: step.groupIndex, steps: [step] });
+      } else {
+        last.steps.push(step);
+      }
+    }
+    return groups;
+  }, [patternSteps]);
+
+  // Live refs for smooth audio updates without restarting progression/pattern
   const displayedChordsRef = useRef(displayedChords);
   const chordSoundStyleRef = useRef(chordSoundStyle);
+  const patternStepsRef = useRef(patternSteps);
   const bpmRef = useRef(bpm);
   const loopRef = useRef(loop);
 
@@ -229,6 +288,13 @@ export default function App() {
       setSelectedChordIndex(0);
     }
   }, [displayedChords, selectedChordIndex]);
+
+  useEffect(() => {
+    patternStepsRef.current = patternSteps;
+    if (selectedStepIndex >= patternSteps.length) {
+      setSelectedStepIndex(0);
+    }
+  }, [patternSteps, selectedStepIndex]);
 
   useEffect(() => {
     chordSoundStyleRef.current = chordSoundStyle;
@@ -264,8 +330,9 @@ export default function App() {
   const stopPlayback = useCallback(() => {
     saxAudio.stopSequence();
     saxAudio.stopReferenceTone();
-    setIsPlaying(false);
+    setPlayingMode(null);
     setActiveChordIndex(null);
+    setActiveStepIndex(null);
     setPreviewingScaleId(null);
   }, []);
 
@@ -320,10 +387,12 @@ export default function App() {
     }
   }, [isListening, startListening, stopListening]);
 
-  const startPlayback = useCallback(() => {
+  const startChordPlayback = useCallback(() => {
     stopListening();
     setPreviewingScaleId(null);
-    setIsPlaying(true);
+    setActiveStepIndex(null);
+    setLastPlayMode('chords');
+    setPlayingMode('chords');
     saxAudio.playChordProgression({
       getChords: () => displayedChordsRef.current.map((c) => c.soundingMidis),
       getBpm: () => bpmRef.current,
@@ -332,34 +401,83 @@ export default function App() {
       onChord: (idx) => {
         setActiveChordIndex(idx);
         setSelectedChordIndex(idx);
-        setSelectedStepIndex(idx * 3);
       },
       onStop: () => {
-        setIsPlaying(false);
+        setPlayingMode(null);
         setActiveChordIndex(null);
       },
     });
   }, [stopListening]);
 
+  const startPatternPlayback = useCallback(() => {
+    stopListening();
+    setPreviewingScaleId(null);
+    setActiveChordIndex(null);
+    setLastPlayMode('pattern');
+    setPlayingMode('pattern');
+    saxAudio.playPattern({
+      getMidiNotes: () => patternStepsRef.current.map((s) => s.soundingMidi),
+      getBpm: () => bpmRef.current,
+      getLoop: () => loopRef.current,
+      getMetronome: () => false,
+      getSwing: () => false,
+      startIndex: 0,
+      onStep: (idx) => {
+        setActiveStepIndex(idx);
+        setSelectedStepIndex(idx);
+      },
+      onStop: () => {
+        setPlayingMode(null);
+        setActiveStepIndex(null);
+      },
+    });
+  }, [stopListening]);
+
+  const toggleChordPlay = useCallback(() => {
+    if (playingMode === 'chords') stopPlayback();
+    else startChordPlayback();
+  }, [playingMode, startChordPlayback, stopPlayback]);
+
+  const togglePatternPlay = useCallback(() => {
+    if (playingMode === 'pattern') stopPlayback();
+    else startPatternPlayback();
+  }, [playingMode, startPatternPlayback, stopPlayback]);
+
   const togglePlay = useCallback(() => {
-    if (isPlaying) stopPlayback();
-    else startPlayback();
-  }, [isPlaying, startPlayback, stopPlayback]);
+    if (playingMode !== null) stopPlayback();
+    else if (lastPlayMode === 'pattern') startPatternPlayback();
+    else startChordPlayback();
+  }, [playingMode, lastPlayMode, startChordPlayback, startPatternPlayback, stopPlayback]);
+
+  const handleSelectCategory = (catId: PatternCategoryId) => {
+    setPatternCategory(catId);
+    setVariationId(DEFAULT_VARIATION_BY_CATEGORY[catId]);
+    setSelectedStepIndex(0);
+    if (playingMode === 'pattern') {
+      window.setTimeout(() => startPatternPlayback(), 20);
+    }
+  };
 
   const handleSelectChord = (idx: number) => {
     setSelectedChordIndex(idx);
-    setSelectedStepIndex(idx * 3);
     const chord = displayedChords[idx];
     if (chord) {
       saxAudio.playChord(chord.soundingMidis, 1.05, chordSoundStyle);
     }
   };
 
-  const handleSelectStaffStep = (idx: number) => {
-    setSelectedStepIndex(idx);
+  const handleSelectChordStaffStep = (idx: number) => {
     const step = chordArpeggioSteps[idx];
     if (step) {
       setSelectedChordIndex(step.groupIndex);
+      saxAudio.playSaxNote(step.soundingMidi, 0.48, 0, step.note.isTonic);
+    }
+  };
+
+  const handleSelectPatternStep = (idx: number) => {
+    setSelectedStepIndex(idx);
+    const step = patternSteps[idx];
+    if (step) {
       saxAudio.playSaxNote(step.soundingMidi, 0.48, 0, step.note.isTonic);
     }
   };
@@ -1040,9 +1158,9 @@ export default function App() {
                     <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-grid items-center p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800">
                       <button
                         type="button"
-                        onClick={() => setShowStaff(false)}
+                        onClick={() => setShowChordStaff(false)}
                         className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                          !showStaff
+                          !showChordStaff
                             ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
                             : 'text-stone-600 dark:text-zinc-400'
                         }`}
@@ -1052,9 +1170,9 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setShowStaff(true)}
+                        onClick={() => setShowChordStaff(true)}
                         className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-                          showStaff
+                          showChordStaff
                             ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
                             : 'text-stone-600 dark:text-zinc-400'
                         }`}
@@ -1146,13 +1264,13 @@ export default function App() {
 
                 {/* CHORD DISPLAY: BIG SCANNABLE CARDS OR ARPEGGIO STAFF */}
                 <div className="p-4 sm:p-5 bg-[#FCFBF9] dark:bg-[#141519]">
-                  {showStaff ? (
+                  {showChordStaff ? (
                     <StaffNotation
                       steps={chordArpeggioSteps}
                       activeStepIndex={activeChordIndex !== null ? activeChordIndex * 3 : null}
-                      selectedStepIndex={selectedStepIndex}
+                      selectedStepIndex={selectedChordIndex * 3}
                       notation={notation}
-                      onSelectStep={handleSelectStaffStep}
+                      onSelectStep={handleSelectChordStaffStep}
                     />
                   ) : (
                     <div
@@ -1172,21 +1290,13 @@ export default function App() {
                           ? formatChordDisplay(otherChord, notation)
                           : null;
                         const hasLongName = fmt.main.length >= 11;
-                        const triadText = chord.notes
-                          .map((n) =>
-                            formatNoteWithEnharmonic(
-                              n,
-                              notation === 'cipher' ? 'cipher' : 'solfege'
-                            ).combined
-                          )
-                          .join(' · ');
 
                         return (
                           <button
                             key={`chord-${activeChordPerspective}-${chord.degreeIndex}`}
                             type="button"
                             onClick={() => handleSelectChord(idx)}
-                            className={`min-h-[126px] p-3.5 rounded-2xl border flex flex-col justify-between text-left transition-colors cursor-pointer active:scale-[0.98] ${
+                            className={`min-h-[104px] p-3.5 rounded-2xl border flex flex-col justify-between text-left transition-colors cursor-pointer active:scale-[0.98] ${
                               isActive
                                 ? 'bg-amber-700 border-amber-700 text-white dark:bg-amber-500 dark:border-amber-500 dark:text-zinc-950'
                                 : isSelected
@@ -1226,17 +1336,8 @@ export default function App() {
                               )}
                             </div>
 
-                            <div className="mt-3 pt-2.5 border-t border-current/12 space-y-1">
-                              <div
-                                className={`text-[11px] leading-snug ${
-                                  isActive
-                                    ? 'text-amber-100/90 dark:text-zinc-900/80'
-                                    : 'text-stone-500 dark:text-zinc-400'
-                                }`}
-                              >
-                                {triadText}
-                              </div>
-                              {instrument.writtenOffset !== 0 && otherFmt && (
+                            {instrument.writtenOffset !== 0 && otherFmt && (
+                              <div className="mt-3 pt-2 border-t border-current/12">
                                 <div
                                   className={`text-[11px] font-semibold leading-snug ${
                                     isActive
@@ -1249,8 +1350,8 @@ export default function App() {
                                   {activeChordPerspective === 'band' ? 'Sax: ' : 'Banda: '}
                                   {otherFmt.main}
                                 </div>
-                              )}
-                            </div>
+                              </div>
+                            )}
                           </button>
                         );
                       })}
@@ -1264,14 +1365,14 @@ export default function App() {
                     <div className="lg:col-span-6 grid grid-cols-3 gap-2 w-full">
                       <button
                         type="button"
-                        onClick={togglePlay}
+                        onClick={toggleChordPlay}
                         className={`col-span-2 w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 text-sm font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer active:scale-[0.98] ${
-                          isPlaying
+                          isPlayingChords
                             ? 'bg-amber-700 hover:bg-amber-800 text-white dark:bg-amber-500 dark:hover:bg-amber-400 dark:text-zinc-950'
                             : 'bg-stone-900 hover:bg-stone-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950'
                         }`}
                       >
-                        {isPlaying ? (
+                        {isPlayingChords ? (
                           <>
                             <Square className="w-4 h-4 fill-current shrink-0" />
                             Parar
@@ -1345,6 +1446,262 @@ export default function App() {
                     >
                       Som em Arpejo
                     </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* MELODIC PATTERNS CARD (4 SIMPLE BIG TABS) */}
+              <div className="bg-white dark:bg-[#17181C] border border-stone-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
+                <div className="p-5 border-b border-stone-200 dark:border-zinc-800 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-semibold text-stone-900 dark:text-zinc-50">
+                        Padrões Melódicos
+                      </h2>
+                      <p className="text-xs text-stone-500 dark:text-zinc-400">
+                        {activeVariation.name} · {activeVariation.formula}
+                      </p>
+                    </div>
+
+                    {/* Simple view toggle: Giant Notes vs Sheet Music */}
+                    <div className="w-full sm:w-auto grid grid-cols-2 sm:inline-grid items-center p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() => setShowPatternStaff(false)}
+                        className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                          !showPatternStaff
+                            ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
+                            : 'text-stone-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        <ListMusic className="w-3.5 h-3.5" />
+                        Notas
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowPatternStaff(true)}
+                        className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                          showPatternStaff
+                            ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
+                            : 'text-stone-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        <Music2 className="w-3.5 h-3.5" />
+                        Partitura
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 4 BIG TOUCH PATTERN BUTTONS */}
+                  <div
+                    role="tablist"
+                    aria-label="Escolha o padrão melódico"
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                  >
+                    {PATTERN_CATEGORIES.map((cat) => {
+                      const active = cat.id === patternCategory;
+                      return (
+                        <button
+                          key={cat.id}
+                          role="tab"
+                          aria-selected={active}
+                          type="button"
+                          onClick={() => handleSelectCategory(cat.id)}
+                          className={`min-h-[48px] px-3 rounded-xl border text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                            active
+                              ? 'bg-stone-900 border-stone-900 text-white dark:bg-amber-500 dark:border-amber-500 dark:text-zinc-950'
+                              : 'bg-stone-50 dark:bg-zinc-900 border-stone-200 dark:border-zinc-800 text-stone-700 dark:text-zinc-300 hover:border-stone-400 dark:hover:border-zinc-600'
+                          }`}
+                        >
+                          {cat.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Clean variation buttons (3 aligned full-width buttons on phone & tablet) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {categoryVariations.map((v) => {
+                      const active = v.id === activeVariation.id;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => {
+                            setVariationId(v.id);
+                            setSelectedStepIndex(0);
+                            if (playingMode === 'pattern') {
+                              window.setTimeout(() => startPatternPlayback(), 20);
+                            }
+                          }}
+                          className={`w-full min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-xl border text-center transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-amber-50 border-amber-600 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400 dark:text-amber-200'
+                              : 'border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
+                          }`}
+                        >
+                          {v.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* PATTERN DISPLAY: BIG SCANNABLE PHRASE GROUPS OR TREBLE STAFF */}
+                <div className="p-4 sm:p-5 bg-[#FCFBF9] dark:bg-[#141519]">
+                  {showPatternStaff ? (
+                    <StaffNotation
+                      steps={patternSteps}
+                      activeStepIndex={activeStepIndex}
+                      selectedStepIndex={selectedStepIndex}
+                      notation={notation}
+                      onSelectStep={handleSelectPatternStep}
+                    />
+                  ) : (
+                    (() => {
+                      const maxGroupSize = groupedPattern.reduce(
+                        (max, grp) => Math.max(max, grp.steps.length),
+                        1
+                      );
+                      const colsClass =
+                        maxGroupSize === 2
+                          ? 'grid-cols-2'
+                          : maxGroupSize === 3
+                          ? 'grid-cols-3'
+                          : maxGroupSize === 4
+                          ? 'grid-cols-4'
+                          : maxGroupSize === 5
+                          ? 'grid-cols-5'
+                          : 'grid-cols-3';
+                      const isDenseMobile = maxGroupSize >= 5;
+
+                      return (
+                        <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 sm:gap-3">
+                          {groupedPattern.map((grp) => (
+                            <div
+                              key={`grp-${grp.groupIndex}`}
+                              className={`w-full sm:w-auto grid ${colsClass} sm:inline-flex sm:items-center gap-1 sm:gap-1.5 p-1.5 sm:p-2 rounded-xl bg-white dark:bg-[#1B1D22] border border-stone-200/90 dark:border-zinc-800`}
+                            >
+                              {grp.steps.map((st) => {
+                                const isActive = activeStepIndex === st.stepIndex;
+                                const isSelected =
+                                  activeStepIndex === null && selectedStepIndex === st.stepIndex;
+                                const stFmt = formatNoteWithEnharmonic(st.note, notation);
+
+                                return (
+                                  <button
+                                    key={`st-${st.stepIndex}`}
+                                    type="button"
+                                    onClick={() => handleSelectPatternStep(st.stepIndex)}
+                                    className={`w-full sm:w-[70px] min-h-[62px] px-1 sm:px-2 py-1.5 rounded-lg flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
+                                      isActive
+                                        ? 'bg-amber-700 text-white dark:bg-amber-500 dark:text-zinc-950'
+                                        : isSelected
+                                        ? 'bg-amber-100 text-amber-950 dark:bg-amber-500/20 dark:text-amber-200'
+                                        : 'hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-900 dark:text-zinc-100'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`${
+                                        isDenseMobile ? 'text-sm sm:text-base' : 'text-base'
+                                      } font-bold leading-tight whitespace-nowrap`}
+                                    >
+                                      {stFmt.primary}
+                                    </span>
+                                    {stFmt.enharmonic && (
+                                      <span
+                                        className={`text-[10px] sm:text-[11px] font-medium leading-tight whitespace-nowrap ${
+                                          isActive
+                                            ? 'text-amber-100/90 dark:text-zinc-900/80'
+                                            : 'text-stone-500 dark:text-zinc-400'
+                                        }`}
+                                      >
+                                        {stFmt.enharmonic}
+                                      </span>
+                                    )}
+                                    <span
+                                      className={`mt-0.5 ${
+                                        isDenseMobile ? 'text-[10px] sm:text-[11px]' : 'text-[11px]'
+                                      } font-mono tabular-nums leading-tight whitespace-nowrap ${
+                                        isActive
+                                          ? 'text-amber-100 dark:text-zinc-900/80'
+                                          : 'text-stone-400 dark:text-zinc-500'
+                                      }`}
+                                    >
+                                      {notation === 'both'
+                                        ? `${stFmt.cipherCombined} · ${st.note.degreeLabel}`
+                                        : st.note.degreeLabel}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()
+                  )}
+                </div>
+
+                {/* FULL-WIDTH RESPONSIVE PLAYBACK BAR (PHONE & TABLET ALIGNED) */}
+                <div className="px-4 sm:px-5 py-4 border-t border-stone-200 dark:border-zinc-800 grid grid-cols-1 lg:grid-cols-12 items-center gap-2.5 sm:gap-3">
+                  <div className="lg:col-span-6 grid grid-cols-3 gap-2 w-full">
+                    <button
+                      type="button"
+                      onClick={togglePatternPlay}
+                      className={`col-span-2 w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-4 text-sm font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer active:scale-[0.98] ${
+                        isPlayingPattern
+                          ? 'bg-amber-700 hover:bg-amber-800 text-white dark:bg-amber-500 dark:hover:bg-amber-400 dark:text-zinc-950'
+                          : 'bg-stone-900 hover:bg-stone-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950'
+                      }`}
+                    >
+                      {isPlayingPattern ? (
+                        <>
+                          <Square className="w-4 h-4 fill-current shrink-0" />
+                          Parar
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-4 h-4 fill-current shrink-0" />
+                          Ouvir Padrão
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setLoop((v) => !v)}
+                      aria-pressed={loop}
+                      className={`col-span-1 w-full min-h-[48px] inline-flex items-center justify-center gap-1.5 px-3 text-xs sm:text-sm font-medium rounded-xl border transition-colors whitespace-nowrap cursor-pointer active:scale-[0.98] ${
+                        loop
+                          ? 'bg-amber-50 border-amber-600 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400 dark:text-amber-200'
+                          : 'border-stone-300 dark:border-zinc-700 text-stone-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      <Repeat className="w-4 h-4 shrink-0" />
+                      Loop
+                    </button>
+                  </div>
+
+                  {/* Full-width 3-speed segmented selector aligned with the buttons above */}
+                  <div className="lg:col-span-6 w-full grid grid-cols-3 items-center p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800">
+                    {TEMPO_PRESETS.map((preset) => {
+                      const active = bpm === preset.bpm;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setBpm(preset.bpm)}
+                          className={`w-full min-h-[40px] px-2 text-xs sm:text-sm font-medium rounded-lg flex items-center justify-center transition-colors whitespace-nowrap cursor-pointer ${
+                            active
+                              ? 'bg-white dark:bg-zinc-800 text-stone-900 dark:text-zinc-50 shadow-xs'
+                              : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
