@@ -1057,6 +1057,264 @@ export function getHarmonicFieldPentatonics(transposedTonicPc: number) {
   });
 }
 
+export type ChordQuality = 'major' | 'minor' | 'diminished';
+
+export interface DiatonicChord {
+  degreeIndex: number; // 0..6
+  roman: string;
+  quality: ChordQuality;
+  qualityLabel: string;
+  roleLabel: string;
+  isPrimary: boolean;
+  rootPitchClass: number;
+  rootCipher: string;
+  rootSolfege: string;
+  altRootCipher?: string;
+  altRootSolfege?: string;
+  preferFlats: boolean;
+  notes: SpelledNote[];
+  soundingMidis: number[];
+}
+
+const MAJOR_CHORD_DEGREES: {
+  degreeIndex: number;
+  semitones: number;
+  roman: string;
+  quality: ChordQuality;
+  roleLabel: string;
+  isPrimary: boolean;
+}[] = [
+  { degreeIndex: 0, semitones: 0, roman: 'I', quality: 'major', roleLabel: 'Tônica', isPrimary: true },
+  { degreeIndex: 1, semitones: 2, roman: 'ii', quality: 'minor', roleLabel: 'Supertônica', isPrimary: false },
+  { degreeIndex: 2, semitones: 4, roman: 'iii', quality: 'minor', roleLabel: 'Mediante', isPrimary: false },
+  { degreeIndex: 3, semitones: 5, roman: 'IV', quality: 'major', roleLabel: 'Subdominante', isPrimary: true },
+  { degreeIndex: 4, semitones: 7, roman: 'V', quality: 'major', roleLabel: 'Dominante', isPrimary: true },
+  { degreeIndex: 5, semitones: 9, roman: 'vi', quality: 'minor', roleLabel: 'Relativa menor', isPrimary: true },
+  { degreeIndex: 6, semitones: 11, roman: 'vii°', quality: 'diminished', roleLabel: 'Sensível', isPrimary: false },
+];
+
+const MINOR_CHORD_DEGREES: {
+  degreeIndex: number;
+  semitones: number;
+  roman: string;
+  quality: ChordQuality;
+  roleLabel: string;
+  isPrimary: boolean;
+}[] = [
+  { degreeIndex: 0, semitones: 0, roman: 'i', quality: 'minor', roleLabel: 'Tônica', isPrimary: true },
+  { degreeIndex: 1, semitones: 2, roman: 'ii°', quality: 'diminished', roleLabel: 'Supertônica', isPrimary: false },
+  { degreeIndex: 2, semitones: 3, roman: '♭III', quality: 'major', roleLabel: 'Relativa maior', isPrimary: true },
+  { degreeIndex: 3, semitones: 5, roman: 'iv', quality: 'minor', roleLabel: 'Subdominante', isPrimary: true },
+  { degreeIndex: 4, semitones: 7, roman: 'v', quality: 'minor', roleLabel: 'Dominante', isPrimary: true },
+  { degreeIndex: 5, semitones: 8, roman: '♭VI', quality: 'major', roleLabel: 'Submediante', isPrimary: false },
+  { degreeIndex: 6, semitones: 10, roman: '♭VII', quality: 'major', roleLabel: 'Subtônica', isPrimary: false },
+];
+
+const PRIMARY_MAJOR_ORDER = [0, 3, 4, 5]; // I, IV, V, vi (ex.: Sol, Dó, Ré, Mi menor)
+const PRIMARY_MINOR_ORDER = [0, 3, 4, 2]; // i, iv, v, ♭III (ex.: Mi menor, Lá menor, Si menor, Sol)
+
+function buildTriadSpelledNotes(
+  rootPitchClass: number,
+  quality: ChordQuality,
+  preferFlats: boolean
+): SpelledNote[] {
+  const intervals =
+    quality === 'major' ? [0, 4, 7] : quality === 'minor' ? [0, 3, 7] : [0, 3, 6];
+  const degreeLabels =
+    quality === 'major'
+      ? ['1', '3', '5']
+      : quality === 'minor'
+      ? ['1', '♭3', '5']
+      : ['1', '♭3', '♭5'];
+  const letterOffsets = [0, 2, 4];
+
+  const rootSpell = getCleanTonicSpelling(rootPitchClass, quality !== 'major');
+  // Choose a comfortable treble-clef octave for saxophone reading (C4..F5)
+  const rootMidi = rootPitchClass >= 10 ? 48 + rootPitchClass : 60 + rootPitchClass;
+
+  return intervals.map((semi, idx) => {
+    const midi = rootMidi + semi;
+    const pc = ((midi % 12) + 12) % 12;
+    const rawLetterIndex = (rootSpell.letterIndex + letterOffsets[idx]) % 7;
+    const naturalPc = NATURAL_PITCH_CLASSES[rawLetterIndex];
+    let diff = pc - naturalPc;
+    if (diff > 6) diff -= 12;
+    if (diff < -6) diff += 12;
+
+    let letterIndex = rawLetterIndex;
+    let accidental: -1 | 0 | 1;
+    if (diff === -1 || diff === 0 || diff === 1) {
+      accidental = diff;
+    } else {
+      const fb = getCleanTonicSpelling(pc, preferFlats);
+      letterIndex = fb.letterIndex;
+      accidental = fb.accidental;
+    }
+
+    const midiNatural = midi - accidental;
+    const octave = Math.floor(midiNatural / 12) - 1;
+    const staffStep = (octave - 4) * 7 + letterIndex;
+    const accStr = accidental === 1 ? '♯' : accidental === -1 ? '♭' : '';
+    const cipher = `${LETTER_NAMES_CIPHER[letterIndex]}${accStr}`;
+    const solfege = `${LETTER_NAMES_SOLFEGE[letterIndex]}${accStr}`;
+
+    return {
+      midi,
+      pitchClass: pc,
+      letterIndex,
+      accidental,
+      octave,
+      cipher,
+      solfege,
+      cipherWithOctave: `${cipher}${octave}`,
+      solfegeWithOctave: `${solfege}${octave}`,
+      staffStep,
+      degreeLabel: degreeLabels[idx],
+      scaleIndex: idx,
+      isTonic: idx === 0,
+      isBlueNote: false,
+    };
+  });
+}
+
+/**
+ * Returns the diatonic chords for a key center (either the 4 primary chords
+ * I, IV, V, vi / i, iv, v, ♭III, or the full 7-chord harmonic field).
+ */
+export function getDiatonicChords(
+  tonicPitchClass: number,
+  isMinor: boolean,
+  soundingDrop: number,
+  onlyPrimary = true
+): DiatonicChord[] {
+  const defs = isMinor ? MINOR_CHORD_DEGREES : MAJOR_CHORD_DEGREES;
+  const tonicInfo = getKeyLabelForPitchClass(tonicPitchClass, isMinor);
+
+  const orderedDefs = onlyPrimary
+    ? (isMinor ? PRIMARY_MINOR_ORDER : PRIMARY_MAJOR_ORDER).map((idx) => defs[idx])
+    : defs;
+
+  return orderedDefs.map((def) => {
+    const rootPc = (tonicPitchClass + def.semitones) % 12;
+    const rootInfo = getKeyLabelForPitchClass(rootPc, def.quality !== 'major');
+    const useFlats = tonicInfo.preferFlats || rootInfo.preferFlats;
+    const notes = buildTriadSpelledNotes(rootPc, def.quality, useFlats);
+    const qualityLabel =
+      def.quality === 'major'
+        ? 'Maior'
+        : def.quality === 'minor'
+        ? 'Menor'
+        : 'Diminuto';
+
+    // Keep sounding chord voicing warmly centered around C4 (MIDI 60) for balanced speakers
+    const soundingRootBase =
+      rootPc >= 9 ? 48 + rootPc : 60 + rootPc;
+    const chordIntervals =
+      def.quality === 'major' ? [0, 4, 7] : def.quality === 'minor' ? [0, 3, 7] : [0, 3, 6];
+    const soundingMidis =
+      soundingDrop === 0
+        ? chordIntervals.map((semi) => soundingRootBase + semi)
+        : notes.map((n) => n.midi - soundingDrop);
+
+    // Ensure chord playback stays in an audible warm range (not sub-bass rumble)
+    const normalizedSoundingMidis = soundingMidis.map((m) => {
+      let val = m;
+      while (val < 48) val += 12;
+      while (val > 79) val -= 12;
+      return val;
+    });
+
+    return {
+      degreeIndex: def.degreeIndex,
+      roman: def.roman,
+      quality: def.quality,
+      qualityLabel,
+      roleLabel: def.roleLabel,
+      isPrimary: def.isPrimary,
+      rootPitchClass: rootPc,
+      rootCipher: rootInfo.cipher,
+      rootSolfege: rootInfo.solfege,
+      altRootCipher: rootInfo.altCipher,
+      altRootSolfege: rootInfo.altSolfege,
+      preferFlats: useFlats,
+      notes,
+      soundingMidis: normalizedSoundingMidis,
+    };
+  });
+}
+
+export function formatChordDisplay(
+  chord: Pick<
+    DiatonicChord,
+    'rootCipher' | 'rootSolfege' | 'altRootCipher' | 'altRootSolfege' | 'quality'
+  >,
+  notation: NotationStyle
+): { main: string; secondary: string | null; full: string } {
+  const cipherSuffix =
+    chord.quality === 'minor' ? 'm' : chord.quality === 'diminished' ? '°' : '';
+  const solfegeSuffix =
+    chord.quality === 'minor' ? ' menor' : chord.quality === 'diminished' ? ' dim' : '';
+
+  const solfegeBase = chord.altRootSolfege
+    ? `${chord.rootSolfege}/${chord.altRootSolfege}`
+    : chord.rootSolfege;
+  const cipherBase = chord.altRootCipher
+    ? `${chord.rootCipher}/${chord.altRootCipher}`
+    : chord.rootCipher;
+
+  const solfegeFull = `${solfegeBase}${solfegeSuffix}`;
+  const cipherFull = `${cipherBase}${cipherSuffix}`;
+
+  if (notation === 'cipher') {
+    return { main: cipherFull, secondary: null, full: cipherFull };
+  }
+  if (notation === 'solfege') {
+    return { main: solfegeFull, secondary: null, full: solfegeFull };
+  }
+  return {
+    main: solfegeFull,
+    secondary: cipherFull,
+    full: `${solfegeFull} (${cipherFull})`,
+  };
+}
+
+/**
+ * Converts a list of diatonic chords into arpeggiated PatternSteps so they can
+ * be displayed cleanly on the treble staff with bar separators per chord.
+ */
+export function buildChordArpeggioSteps(chords: DiatonicChord[]): PatternStep[] {
+  const steps: PatternStep[] = [];
+  chords.forEach((chord, chordIdx) => {
+    chord.notes.forEach((note, posIdx) => {
+      const soundingMidi = chord.soundingMidis[posIdx] ?? note.midi;
+      const soundPc = ((soundingMidi % 12) + 12) % 12;
+      const soundOctave = Math.floor(soundingMidi / 12) - 1;
+      const soundingCipher = `${chord.preferFlats ? FLAT_CIPHER[soundPc] : SHARP_CIPHER[soundPc]}${soundOctave}`;
+      const soundingSolfege = `${chord.preferFlats ? FLAT_SOLFEGE[soundPc] : SHARP_SOLFEGE[soundPc]}${soundOctave}`;
+      const prev = steps.length > 0 ? steps[steps.length - 1] : null;
+      let direction: PatternStep['direction'] = 'start';
+      if (prev) {
+        if (note.midi > prev.note.midi) direction = 'up';
+        else if (note.midi < prev.note.midi) direction = 'down';
+        else direction = 'same';
+      }
+
+      steps.push({
+        stepIndex: steps.length,
+        note,
+        soundingMidi,
+        soundingCipher,
+        soundingSolfege,
+        groupIndex: chordIdx,
+        positionInGroup: posIdx,
+        direction,
+        isLeap: prev ? Math.abs(note.midi - prev.note.midi) >= 3 : false,
+      });
+    });
+  });
+  return steps;
+}
+
 /**
  * Standard Saxophone Fingerings for Written Notes Bb3 (MIDI 58) through F6 (MIDI 89).
  */

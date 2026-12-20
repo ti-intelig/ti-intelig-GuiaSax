@@ -1,6 +1,6 @@
 {
   "name": "Guia Sax",
-  "description": "Aplicação para saxofonistas com transposição automática de tom, catálogo completo de escalas pentatônicas, partitura interativa, digitação e gerador de padrões melódicos.",
+  "description": "Aplicação para saxofonistas com transposição automática de tom, afinador cromático, catálogo completo de escalas pentatônicas, partitura interativa, digitação e acordes do campo harmônico.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

@@ -430,6 +430,125 @@ class SaxAudioEngine {
       }, 75);
     }
   }
+  /**
+   * Plays a warm balanced chord (either simultaneous block voicing or ascending arpeggio).
+   */
+  public playChord(
+    midiNotes: number[],
+    durationSec = 1.0,
+    style: 'block' | 'arpeggio' = 'block'
+  ) {
+    if (midiNotes.length === 0) return;
+
+    if (style === 'arpeggio') {
+      const gap = Math.min(0.22, Math.max(0.11, durationSec / (midiNotes.length + 1)));
+      midiNotes.forEach((midi, idx) => {
+        this.playSaxNote(
+          midi,
+          Math.max(0.28, durationSec - idx * gap * 0.5),
+          idx * gap,
+          idx === 0
+        );
+      });
+      return;
+    }
+
+    const ctx = this.ensureContext();
+    if (!this.masterGain) return;
+    const now = ctx.currentTime;
+    const perNoteScale = 0.58 / Math.max(1, Math.sqrt(midiNotes.length));
+
+    midiNotes.forEach((midi) => {
+      const freq = midiToFreq(midi);
+      const oscMain = ctx.createOscillator();
+      const oscWarm = ctx.createOscillator();
+      const mix = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      const env = ctx.createGain();
+
+      oscMain.type = 'triangle';
+      oscWarm.type = 'sine';
+      oscMain.frequency.setValueAtTime(freq, now);
+      oscWarm.frequency.setValueAtTime(freq * 1.0012, now);
+
+      mix.gain.value = 0.55;
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(2400, freq * 5.2), now);
+      filter.frequency.exponentialRampToValueAtTime(Math.min(1800, freq * 3.1), now + durationSec);
+
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(perNoteScale, now + 0.035);
+      env.gain.exponentialRampToValueAtTime(perNoteScale * 0.65, now + Math.max(0.08, durationSec * 0.65));
+      env.gain.exponentialRampToValueAtTime(0.0001, now + durationSec + 0.14);
+
+      oscMain.connect(mix);
+      oscWarm.connect(mix);
+      mix.connect(filter);
+      filter.connect(env);
+      env.connect(this.masterGain!);
+
+      oscMain.start(now);
+      oscWarm.start(now);
+      const stopTime = now + durationSec + 0.16;
+      oscMain.stop(stopTime);
+      oscWarm.stop(stopTime);
+    });
+  }
+
+  /**
+   * Cycles through the active chord cards in tempo (2 beats per chord) with live key updates.
+   */
+  public playChordProgression(options: {
+    getChords: () => number[][];
+    getBpm: () => number;
+    getLoop: () => boolean;
+    getStyle: () => 'block' | 'arpeggio';
+    onChord: (index: number) => void;
+    onStop: () => void;
+  }) {
+    this.stopSequence();
+    if (options.getChords().length === 0) {
+      options.onStop();
+      return;
+    }
+
+    this.isPlaying = true;
+    let idx = 0;
+
+    const tick = () => {
+      if (!this.isPlaying) return;
+      const chords = options.getChords();
+      if (chords.length === 0) {
+        this.stopSequence();
+        options.onStop();
+        return;
+      }
+
+      if (idx >= chords.length) {
+        if (options.getLoop()) {
+          idx = 0;
+        } else {
+          this.stopSequence();
+          options.onStop();
+          return;
+        }
+      }
+
+      const bpm = options.getBpm();
+      const beatMs = (60 / bpm) * 1000;
+      const chordMs = beatMs * 2;
+      const durationSec = Math.max(0.55, (chordMs / 1000) * 0.94);
+
+      onStepSafe(options.onChord, idx);
+      this.playChord(chords[idx], durationSec, options.getStyle());
+
+      idx += 1;
+      this.timerId = window.setTimeout(tick, chordMs);
+    };
+
+    tick();
+  }
 }
 
 function onStepSafe(fn: (i: number) => void, i: number) {

@@ -81,7 +81,7 @@ export const StaffNotation: React.FC<StaffNotationProps> = ({
         viewBox={`0 0 ${VIEWBOX_WIDTH} ${totalHeight}`}
         className="w-full min-w-[620px] h-auto select-none"
         role="img"
-        aria-label="Partitura em Clave de Sol com o padrão melódico transposto para saxofone"
+        aria-label="Partitura em Clave de Sol com as notas e arpejos do campo harmônico"
       >
         {systems.map((rowSteps, sysIdx) => {
           const offsetY = sysIdx * SYSTEM_HEIGHT;
