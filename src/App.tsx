@@ -13,6 +13,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Gauge,
+  Maximize2,
 } from 'lucide-react';
 import {
   CONCERT_KEYS,
@@ -42,6 +43,7 @@ import { StaffNotation } from './components/StaffNotation';
 import { SaxFingeringDiagram } from './components/SaxFingeringDiagram';
 import { PentatonicLibrary } from './components/PentatonicLibrary';
 import { SaxTuner } from './components/SaxTuner';
+import { FullscreenStageView } from './components/FullscreenStageView';
 import {
   OfflineIndicator,
   PWAInstallBanner,
@@ -94,6 +96,7 @@ export default function App() {
   const [chordPerspective, setChordPerspective] = useState<'band' | 'sax'>('sax');
   const [chordSoundStyle, setChordSoundStyle] = useState<'block' | 'arpeggio'>('block');
   const [showChordStaff, setShowChordStaff] = useState<boolean>(false);
+  const [isFullscreenStage, setIsFullscreenStage] = useState<boolean>(false);
 
   const [patternCategory, setPatternCategory] = useState<PatternCategoryId>('crescente');
   const [variationId, setVariationId] = useState<string>(DEFAULT_VARIATION_BY_CATEGORY.crescente);
@@ -231,6 +234,27 @@ export default function App() {
 
   const displayedChords = activeChordPerspective === 'band' ? bandChords : saxChords;
   const counterpartChords = activeChordPerspective === 'band' ? saxChords : bandChords;
+
+  const primaryBandChords = useMemo(
+    () => getDiatonicChords(concertPitchClass, isMinorLikeScale, 0, true),
+    [concertPitchClass, isMinorLikeScale]
+  );
+
+  const primarySaxChords = useMemo(
+    () =>
+      getDiatonicChords(
+        transposedPitchClass,
+        isMinorLikeScale,
+        instrument.soundingDrop,
+        true
+      ),
+    [transposedPitchClass, isMinorLikeScale, instrument.soundingDrop]
+  );
+
+  const fullscreenChords =
+    activeChordPerspective === 'band' ? primaryBandChords : primarySaxChords;
+  const fullscreenCounterpartChords =
+    activeChordPerspective === 'band' ? primarySaxChords : primaryBandChords;
 
   const chordArpeggioSteps = useMemo(
     () => buildChordArpeggioSteps(displayedChords),
@@ -506,10 +530,37 @@ export default function App() {
     setActiveView('palco');
   };
 
+  const handleShiftKey = useCallback((deltaSemitones: number) => {
+    setConcertPitchClass((prev) => (prev + deltaSemitones + 12) % 12);
+    setSelectedStepIndex(0);
+    setSelectedChordIndex(0);
+  }, []);
+
+  const openFullscreenStage = useCallback(() => {
+    setShowAllChords(false);
+    setSelectedChordIndex((prev) => (prev >= 4 ? 0 : prev));
+    setIsFullscreenStage(true);
+    try {
+      const el = document.documentElement;
+      if (el.requestFullscreen && !document.fullscreenElement) {
+        void el.requestFullscreen().catch(() => {
+          // Overlay works even if native fullscreen is blocked inside an iframe
+        });
+      }
+    } catch {
+      // Ignore fullscreen API errors
+    }
+  }, []);
+
+  const closeFullscreenStage = useCallback(() => {
+    setIsFullscreenStage(false);
+  }, []);
+
   const concertKeyFormatted = formatKeyWithEnharmonic(concertKey, notation);
   const transposedKeyFormatted = formatKeyWithEnharmonic(transposedKeyLabel, notation);
 
   const concertDisplay = concertKeyFormatted.full;
+  const concertKeyMain = concertKeyFormatted.main;
   const transposedMain = transposedKeyFormatted.main;
   const transposedSecondary = transposedKeyFormatted.secondary;
 
@@ -1018,19 +1069,30 @@ export default function App() {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handlePreviewScale(
-                        'hero-scale',
-                        [...scaleNotes.map((n) => n.midi), scaleNotes[0].midi + 12]
-                      )
-                    }
-                    className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 dark:border-zinc-700 text-stone-800 dark:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Volume2 className="w-4 h-4" />
-                    Ouvir Escala
-                  </button>
+                  <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handlePreviewScale(
+                          'hero-scale',
+                          [...scaleNotes.map((n) => n.midi), scaleNotes[0].midi + 12]
+                        )
+                      }
+                      className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl border border-stone-300 dark:border-zinc-700 text-stone-800 dark:text-zinc-100 hover:bg-stone-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      Ouvir Escala
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={openFullscreenStage}
+                      className="min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-stone-900 hover:bg-stone-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-950 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Maximize2 className="w-4 h-4" />
+                      Tela Cheia
+                    </button>
+                  </div>
                 </div>
 
                 {/* GIANT READABLE PENTATONIC NOTES */}
@@ -1953,6 +2015,46 @@ export default function App() {
           </button>
         </div>
       </nav>
+
+      {isFullscreenStage && (
+        <FullscreenStageView
+          instrument={instrument}
+          notation={notation}
+          activeScale={activeScale}
+          isMinorLikeScale={isMinorLikeScale}
+          concertDisplay={concertDisplay}
+          concertKeyMain={concertKeyMain}
+          transposedMain={transposedMain}
+          transposedSecondary={transposedSecondary}
+          scaleNotes={scaleNotes}
+          concertScaleNotes={concertScaleNotes}
+          chords={fullscreenChords}
+          counterpartChords={fullscreenCounterpartChords}
+          chordPerspective={activeChordPerspective}
+          onChangeChordPerspective={setChordPerspective}
+          activeChordIndex={playingMode === 'chords' ? activeChordIndex : null}
+          selectedChordIndex={selectedChordIndex}
+          isPlayingChords={playingMode === 'chords'}
+          onSelectChord={(idx) => {
+            setSelectedChordIndex(idx);
+            const chord = fullscreenChords[idx];
+            if (chord) {
+              saxAudio.playChord(chord.soundingMidis, 1.05, chordSoundStyle);
+            }
+          }}
+          onTogglePlayChords={toggleChordPlay}
+          onPreviewScale={() =>
+            handlePreviewScale(
+              'hero-scale',
+              [...scaleNotes.map((n) => n.midi), scaleNotes[0].midi + 12]
+            )
+          }
+          onShiftKey={handleShiftKey}
+          isDark={isDark}
+          onToggleDark={() => setIsDark((v) => !v)}
+          onClose={closeFullscreenStage}
+        />
+      )}
 
       <OfflineIndicator />
     </div>
