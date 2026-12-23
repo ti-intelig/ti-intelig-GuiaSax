@@ -363,13 +363,16 @@ export const FullscreenStageView: React.FC<FullscreenStageViewProps> = ({
               const fmt = formatChordDisplay(chord, notation);
               const otherFmt = otherChord ? formatChordDisplay(otherChord, notation) : null;
               const isLong = fmt.main.length >= 11;
+              const triadText = chord.notes
+                .map((n) => formatNoteWithEnharmonic(n, notation).combined)
+                .join(' · ');
 
               return (
                 <button
                   key={`fs-chord-${chordPerspective}-${chord.degreeIndex}`}
                   type="button"
                   onClick={() => onSelectChord(idx)}
-                  className={`min-h-[148px] sm:min-h-[188px] lg:min-h-[220px] short-landscape:min-h-0 short-landscape:h-full p-4 sm:p-6 short-landscape:px-3 short-landscape:py-2 rounded-2xl short-landscape:rounded-xl border-2 flex flex-col justify-between text-left transition-colors cursor-pointer active:scale-[0.98] ${
+                  className={`min-h-[148px] sm:min-h-[188px] lg:min-h-[220px] short-landscape:min-h-0 short-landscape:h-full p-4 sm:p-6 short-landscape:px-3 short-landscape:py-1.5 rounded-2xl short-landscape:rounded-xl border-2 flex flex-col justify-between text-left transition-colors cursor-pointer active:scale-[0.98] ${
                     isActive
                       ? 'bg-amber-700 border-amber-700 text-white dark:bg-amber-500 dark:border-amber-500 dark:text-zinc-950'
                       : isSelected
@@ -411,22 +414,42 @@ export const FullscreenStageView: React.FC<FullscreenStageViewProps> = ({
                     )}
                   </div>
 
-                  {showTransposition && otherFmt && (
-                    <div className="mt-4 short-landscape:mt-1 pt-2.5 short-landscape:pt-1 border-t border-current/15">
-                      <div
-                        className={`text-xs sm:text-sm short-landscape:text-[11px] font-semibold leading-snug short-landscape:leading-none truncate ${
+                  <div className="mt-3 short-landscape:mt-1 pt-2.5 short-landscape:pt-1 border-t border-current/15 space-y-1 short-landscape:space-y-0.5 min-w-0">
+                    <div
+                      title={`Tríade: ${triadText}`}
+                      className={`text-xs sm:text-sm lg:text-base short-landscape:text-[11px] font-semibold leading-snug short-landscape:leading-tight short-landscape:truncate ${
+                        isActive
+                          ? 'text-white dark:text-zinc-950'
+                          : 'text-stone-800 dark:text-zinc-100'
+                      }`}
+                    >
+                      <span
+                        className={`hidden sm:inline short-landscape:hidden font-normal ${
                           isActive
-                            ? 'text-white dark:text-zinc-950'
+                            ? 'text-amber-100/90 dark:text-zinc-900/75'
+                            : 'text-stone-500 dark:text-zinc-400'
+                        }`}
+                      >
+                        Tríade:{' '}
+                      </span>
+                      {triadText}
+                    </div>
+
+                    {showTransposition && otherFmt && (
+                      <div
+                        className={`text-xs sm:text-sm short-landscape:text-[10px] font-medium leading-snug short-landscape:leading-none truncate ${
+                          isActive
+                            ? 'text-amber-100 dark:text-zinc-900/80'
                             : chordPerspective === 'band'
                             ? 'text-amber-800 dark:text-amber-400'
-                            : 'text-stone-600 dark:text-zinc-300'
+                            : 'text-stone-500 dark:text-zinc-400'
                         }`}
                       >
                         {chordPerspective === 'band' ? 'Sax: ' : 'Banda: '}
                         {otherFmt.main}
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </button>
               );
             })}
